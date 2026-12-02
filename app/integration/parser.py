@@ -1,163 +1,548 @@
-import logging
 
 from hl7apy.parser import parse_message
 
-logger = logging.getLogger(__name__)
 
-
-def extract_fallback_metadata(raw_message):
+def normalize_hl7_message(raw_message):
     """
-    Best-effort extraction of MSH metadata directly from the raw text,
-    for building an ACK when full HL7 parsing fails (e.g. a malformed
-    or incomplete message). Returns None if there isn't even a
-    recognizable MSH segment to read.
+    Normalize line endings for HL7 parsing.
+
+    HL7 segments are normally separated by carriage returns.
+    """
+    return raw_message.replace("\r\n", "\r").replace("\n", "\r")
+
+
+def extract_delimiters(raw_message):
+    """
+    Read the HL7 delimiters from MSH-1 and MSH-2.
+
+    MSH-1: Field separator
+    MSH-2: Component, repetition, escape, subcomponent
     """
 
-    first_segment = raw_message.strip().split("\r")[0].split("\n")[0]
+    normalized = normalize_hl7_message(raw_message)
+    first_segment = normalized.split("\r", 1)[0]
 
-    if not first_segment.startswith("MSH") or len(first_segment) < 4:
-        return None
+    if not first_segment.startswith("MSH") or len(first_segment) < 8:
+        raise ValueError("Invalid or incomplete MSH segment")
 
     field_separator = first_segment[3]
-    fields = first_segment.split(field_separator)
+    encoding_characters = first_segment[4:8]
 
-    def field(index):
-        return fields[index] if len(fields) > index else ""
+    if len(encoding_characters) != 4:
+        raise ValueError("Invalid MSH-2 encoding characters")
 
     return {
-        # MSH-1 is the field separator itself, so fields[2] is MSH-3.
-        "message_control_id": field(9) or "UNKNOWN",
-        "sending_application": field(2),
-        "sending_facility": field(3),
-        "receiving_application": field(4),
-        "receiving_facility": field(5),
-        "processing_id": field(10),
-        "hl7_version": field(11)
+        "field": field_separator,
+        "component": encoding_characters[0],
+        "repetition": encoding_characters[1],
+        "escape": encoding_characters[2],
+        "subcomponent": encoding_characters[3],
     }
+
+
+def parse_hl7_field(value, delimiters):
+    """
+    Split a field into repetitions, components and subcomponents.
+
+    The original value is retained under 'raw'.
+
+    This function preserves escape sequences as-is. It does not
+    decode them or interpret datatype-specific rules.
+    """
+
+    value = value or ""
+
+    repetitions = []
+
+    repetition_values = value.split(delimiters["repetition"])
+
+    for repetition_value in repetition_values:
+        components = []
+
+        component_values = repetition_value.split(
+            delimiters["component"]
+        )
+
+        for component_value in component_values:
+            subcomponents = component_value.split(
+                delimiters["subcomponent"]
+            )
+
+            components.append({
+                "raw": component_value,
+                "subcomponents": subcomponents
+            })
+
+        repetitions.append({
+            "components": components
+        })
+
+    return {
+        "raw": value,
+        "repetitions": repetitions
+    }
+
+
+def parse_composite(value, component_names, delimiters):
+    """
+    Parse a composite field into named components.
+
+    Named properties refer to the first repetition.
+    All repetitions and subcomponents remain available.
+    """
+
+    parsed = parse_hl7_field(value, delimiters)
+
+    result = {
+        "raw": value or "",
+        "repetitions": parsed["repetitions"]
+    }
+
+    first_components = parsed["repetitions"][0]["components"]
+
+    for index, name in enumerate(component_names):
+        if index < len(first_components):
+            component = first_components[index]
+
+            result[name] = component["raw"]
+            result[f"{name}_subcomponents"] = (
+                component["subcomponents"]
+            )
+        else:
+            result[name] = ""
+            result[f"{name}_subcomponents"] = []
+
+    return result
 
 
 def get_field(segment, field_name):
     """
-    Retrieve a field from an HL7 segment.
+    Safely retrieve a field from an HL7apy segment.
 
-    Returns an empty string if the segment or field is unavailable.
+    Example: get_field(pid, 'pid_3')
     """
+
     if segment is None:
         return ""
 
-    field = getattr(segment, field_name, None)
-
-    if field is None:
+    try:
+        field = getattr(segment, field_name.lower())
+        return field.to_er7() if field else ""
+    except (AttributeError, TypeError):
         return ""
-
-    return field.to_er7()
 
 
 def get_segment(message, segment_name):
     """
-    Find the first occurrence of a segment in an HL7 message.
+    Return the first occurrence of a segment.
+
+    find_groups=False is used when parsing the message so segments
+    can be accessed directly from message.children.
     """
-    return next(
-        (
-            segment
-            for segment in message.children
-            if segment.name == segment_name
-        ),
-        None
-    )
+
+    if message is None:
+        return None
+
+    for segment in message.children:
+        if segment.name == segment_name.upper():
+            return segment
+
+    return None
+
+
+def extract_fallback_metadata(raw_message):
+    """
+    Extract basic MSH metadata without fully parsing the message.
+
+    This is useful when the message is malformed but enough of
+    the MSH segment remains to construct an acknowledgement.
+    """
+
+    try:
+        normalized = normalize_hl7_message(raw_message)
+        first_segment = normalized.split("\r", 1)[0]
+
+        if not first_segment.startswith("MSH") or len(first_segment) < 8:
+            return None
+
+        delimiters = extract_delimiters(normalized)
+        field_separator = delimiters["field"]
+
+        fields = first_segment.split(field_separator)
+
+        # MSH is special:
+        # fields[0] contains "MSH"
+        # fields[1] is MSH-2
+        # fields[2] is MSH-3
+        # fields[3] is MSH-4, etc.
+
+        def field_value(index):
+            return fields[index] if index < len(fields) else ""
+
+        sending_application = field_value(2)
+        sending_facility = field_value(3)
+        receiving_application = field_value(4)
+        receiving_facility = field_value(5)
+        message_timestamp = field_value(6)
+        message_type = field_value(8)
+        message_control_id = field_value(9)
+        processing_id = field_value(10)
+        hl7_version = field_value(11)
+        accept_ack_type = field_value(14)
+        application_ack_type = field_value(15)
+
+        return {
+            "sending_application": sending_application,
+            "sending_facility": sending_facility,
+            "receiving_application": receiving_application,
+            "receiving_facility": receiving_facility,
+            "message_timestamp": message_timestamp,
+            "message_type": message_type,
+            "message_control_id": message_control_id,
+            "processing_id": processing_id,
+            "hl7_version": hl7_version,
+            "accept_ack_type": accept_ack_type,
+            "application_ack_type": application_ack_type,
+            "delimiters": delimiters,
+        }
+
+    except (ValueError, IndexError):
+        return None
 
 
 def parse_hl7_message(raw_message):
     """
-    Parse an HL7 message and extract common metadata,
-    patient information, and observation data.
+    Parse an HL7 message into metadata, patient information,
+    observation group information and OBX observations.
+
+    Supports the current ORU and ADT fixtures.
     """
 
     try:
-        # Normalize line endings to HL7 segment separators.
-        normalized_message = (
-            raw_message
-            .replace("\r\n", "\r")
-            .replace("\n", "\r")
-        )
+        normalized_message = normalize_hl7_message(raw_message)
+        delimiters = extract_delimiters(normalized_message)
 
         message = parse_message(
             normalized_message,
             find_groups=False
         )
 
-        # ---------------------------------
-        # 1. Extract message header (MSH)
-        # ---------------------------------
+    except Exception:
+        return None
 
-        msh = get_segment(message, "MSH")
+    # ---------------------------------------------------------
+    # MSH: Message metadata
+    # ---------------------------------------------------------
 
-        if msh is None:
-            raise ValueError("MSH segment not found")
+    msh = get_segment(message, "MSH")
 
-        message_type = get_field(msh, "msh_9")
+    if msh is None:
+        return None
 
-        metadata = {
-            "message_type": message_type,
-            "message_control_id": get_field(msh, "msh_10"),
-            "sending_application": get_field(msh, "msh_3"),
-            "sending_facility": get_field(msh, "msh_4"),
-            "receiving_application": get_field(msh, "msh_5"),
-            "receiving_facility": get_field(msh, "msh_6"),
-            "message_timestamp": get_field(msh, "msh_7"),
-            "processing_id": get_field(msh, "msh_11"),
-            "hl7_version": get_field(msh, "msh_12")
-        }
+    sending_application = get_field(msh, "msh_3")
+    sending_facility = get_field(msh, "msh_4")
+    receiving_application = get_field(msh, "msh_5")
+    receiving_facility = get_field(msh, "msh_6")
 
-        # ---------------------------------
-        # 2. Extract patient information
-        # ---------------------------------
+    metadata = {
+        "sending_application": sending_application,
+        "sending_facility": sending_facility,
+        "receiving_application": receiving_application,
+        "receiving_facility": receiving_facility,
+        "message_timestamp": get_field(msh, "msh_7"),
+        "message_type": get_field(msh, "msh_9"),
+        "message_control_id": get_field(msh, "msh_10"),
+        "processing_id": get_field(msh, "msh_11"),
+        "hl7_version": get_field(msh, "msh_12"),
+        "accept_ack_type": get_field(msh, "msh_15"),
+        "application_ack_type": get_field(msh, "msh_16"),
+        "delimiters": delimiters,
+    }
 
-        pid = get_segment(message, "PID")
-        pv1 = get_segment(message, "PV1")
+    metadata["sending_application_components"] = parse_composite(
+        sending_application,
+        [
+            "namespace_id",
+            "universal_id",
+            "universal_id_type"
+        ],
+        delimiters
+    )
 
-        patient = {
-            "patient_id": get_field(pid, "pid_3"),
-            "patient_name": get_field(pid, "pid_5"),
-            "visit_number": get_field(pv1, "pv1_19"),
-            "patient_location": get_field(pv1, "pv1_3")
-        }
+    metadata["sending_facility_components"] = parse_composite(
+        sending_facility,
+        [
+            "namespace_id",
+            "universal_id",
+            "universal_id_type"
+        ],
+        delimiters
+    )
 
-        # ---------------------------------
-        # 3. Extract observations (OBX)
-        # ---------------------------------
+    # ---------------------------------------------------------
+    # PID and PV1: Patient and visit information
+    # ---------------------------------------------------------
 
-        observations = []
+    pid = get_segment(message, "PID")
+    pv1 = get_segment(message, "PV1")
 
-        for obx in (
-            segment
-            for segment in message.children
-            if segment.name == "OBX"
-        ):
+    patient_id = get_field(pid, "pid_3")
+    patient_name = get_field(pid, "pid_5")
+    patient_location = get_field(pv1, "pv1_3")
 
-            observation = {
-                "observation_id": get_field(obx, "obx_3"),
-                "value_type": get_field(obx, "obx_2"),
-                "value": get_field(obx, "obx_5"),
-                "units": get_field(obx, "obx_6"),
-                "reference_range": get_field(obx, "obx_7"),
-                "abnormal_flag": get_field(obx, "obx_8"),
-                "status": get_field(obx, "obx_11"),
-                "timestamp": get_field(obx, "obx_14")
+    patient_identifier = parse_composite(
+        patient_id,
+        [
+            "id",
+            "check_digit",
+            "check_digit_scheme",
+            "assigning_authority",
+            "identifier_type_code",
+            "assigning_facility",
+            "effective_date",
+            "expiration_date",
+            "assigning_jurisdiction",
+            "assigning_agency_or_department"
+        ],
+        delimiters
+    )
+
+    patient_name_components = parse_composite(
+        patient_name,
+        [
+            "family_name",
+            "given_name",
+            "middle_name",
+            "suffix",
+            "prefix",
+            "degree",
+            "name_type_code"
+        ],
+        delimiters
+    )
+
+    patient_location_components = parse_composite(
+        patient_location,
+        [
+            "point_of_care",
+            "room",
+            "bed",
+            "facility",
+            "location_status",
+            "person_location_type",
+            "building",
+            "floor",
+            "location_description",
+            "comprehensive_location_identifier"
+        ],
+        delimiters
+    )
+
+    patient = {
+        "patient_id": patient_id,
+        "patient_name": patient_name,
+        "visit_number": get_field(pv1, "pv1_19"),
+        "patient_location": patient_location,
+        "patient_identifier": patient_identifier,
+        "patient_name_components": patient_name_components,
+        "patient_location_components": patient_location_components,
+    }
+
+    # ---------------------------------------------------------
+    # OBR and OBX: Observation groups and individual observations
+    # ---------------------------------------------------------
+
+    observation_groups = []
+    unassociated_observations = []
+
+    current_group = None
+
+    for segment in message.children:
+
+        # -----------------------------------------------------
+        # OBR: Start a new observation group
+        # -----------------------------------------------------
+
+        if segment.name == "OBR":
+
+            observation_group = {
+                "set_id": get_field(segment, "obr_1"),
+                "placer_order_number": get_field(segment, "obr_2"),
+                "filler_order_number": get_field(segment, "obr_3"),
+                "universal_service_identifier": get_field(segment, "obr_4"),
+                "observation_datetime": get_field(segment, "obr_7"),
             }
 
-            observations.append(observation)
+            observation_group["universal_service_identifier_components"] = (
+                parse_composite(
+                    observation_group["universal_service_identifier"],
+                    [
+                        "identifier",
+                        "text",
+                        "coding_system",
+                        "alternate_identifier",
+                        "alternate_text",
+                        "alternate_coding_system"
+                    ],
+                    delimiters
+                )
+            )
 
-        # ---------------------------------
-        # 4. Return parsed message
-        # ---------------------------------
+            current_group = {
+                "group_index": len(observation_groups) + 1,
+                "observation_group": observation_group,
+                "observations": [],
+            }
 
-        return {
-            "metadata": metadata,
-            "patient": patient,
-            "observations": observations
-        }
+            observation_groups.append(current_group)
 
-    except Exception as e:
-        logger.warning("Error parsing HL7 message: %s", e)
-        return None
+        # -----------------------------------------------------
+        # OBX: Attach to the current observation group
+        # -----------------------------------------------------
+
+        elif segment.name == "OBX":
+
+            observation_id = get_field(segment, "obx_3")
+            units = get_field(segment, "obx_6")
+            equipment_identifier = get_field(segment, "obx_18")
+
+            equipment_identifier_components = parse_composite(
+                equipment_identifier,
+                [
+                    "identifier",
+                    "assigning_authority",
+                    "identifier_value",
+                    "identifier_type",
+                ],
+                delimiters
+            )
+
+            observation_id_components = parse_composite(
+                observation_id,
+                [
+                    "identifier",
+                    "text",
+                    "coding_system",
+                    "alternate_identifier",
+                    "alternate_text",
+                    "alternate_coding_system"
+                ],
+                delimiters
+            )
+
+            unit_components = parse_composite(
+                units,
+                [
+                    "identifier",
+                    "text",
+                    "coding_system",
+                    "alternate_identifier",
+                    "alternate_text",
+                    "alternate_coding_system"
+                ],
+                delimiters
+            )
+
+            observation = {
+                "set_id": get_field(segment, "obx_1"),
+                "value_type": get_field(segment, "obx_2"),
+                "observation_id": observation_id,
+                "observation_id_components": observation_id_components,
+                "sub_id": get_field(segment, "obx_4"),
+                "value": get_field(segment, "obx_5"),
+                "units": units,
+                "unit_components": unit_components,
+                "reference_range": get_field(segment, "obx_7"),
+                "abnormal_flag": get_field(segment, "obx_8"),
+                "status": get_field(segment, "obx_11"),
+                "timestamp": get_field(segment, "obx_14"),
+                "equipment_identifier": equipment_identifier,
+                "equipment_identifier_components": (
+                    equipment_identifier_components
+                ),
+                "raw_segment": segment.to_er7(),
+            }
+
+            if current_group is not None:
+                current_group["observations"].append(observation)
+            else:
+                # Keep track of OBXs that appear before any OBR.
+                # Do not silently attach them to an unrelated group.
+                unassociated_observations.append(observation)
+
+    # ---------------------------------------------------------
+    # Resolve equipment identifiers independently per OBR
+    # ---------------------------------------------------------
+
+    for group in observation_groups:
+        group["observations"] = resolve_equipment_identifiers(
+            group["observations"]
+        )
+
+    # ---------------------------------------------------------
+    # Backward compatibility with the previous parser structure
+    # ---------------------------------------------------------
+
+    if observation_groups:
+        first_observation_group = (
+            observation_groups[0]["observation_group"]
+        )
+        first_observations = observation_groups[0]["observations"]
+    else:
+        first_observation_group = {}
+        first_observations = []
+
+    # ---------------------------------------------------------
+    # Final parsed result
+    # ---------------------------------------------------------
+
+    return {
+        "metadata": metadata,
+        "patient": patient,
+
+        # New multi-group structure
+        "observation_groups": observation_groups,
+        "unassociated_observations": unassociated_observations,
+
+        # Compatibility with existing single-group code
+        "observation_group": first_observation_group,
+        "observations": first_observations,
+    }
+
+def resolve_equipment_identifiers(observations):
+    current_equipment_id = None
+
+    for observation in observations:
+        components = observation.get(
+            "equipment_identifier_components"
+        ) or {}
+
+        identifier_type = components.get("identifier_type")
+
+        # A new equipment identifier was explicitly supplied.
+        if identifier_type:
+            if identifier_type == "EUI-64":
+                current_equipment_id = (
+                    components.get("identifier_value")
+                    or components.get("identifier")
+                )
+
+            elif identifier_type == "DNS":
+                current_equipment_id = (
+                    components.get("identifier")
+                    or components.get("identifier_value")
+                )
+
+            else:
+                # Preserve an unfamiliar identifier type
+                # rather than discarding its identifier.
+                current_equipment_id = (
+                    components.get("identifier_value")
+                    or components.get("identifier")
+                )
+
+        observation["resolved_equipment_instance_id"] = (
+            current_equipment_id
+        )
+
+    return observations

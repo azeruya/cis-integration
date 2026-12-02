@@ -1,0 +1,17 @@
+2026-11-26 14:54:53,739 INFO __main__: HL7 listener running on 127.0.0.1:2575
+2026-11-26 14:55:26,469 INFO __main__: Connected to client: ('127.0.0.1', 53323)
+2026-11-26 14:55:26,505 INFO __main__: Received ADT^A01 (control id 3) for patient pid
+2026-11-26 14:55:26,505 INFO app.integration.handlers.adt_handler: ADT A01 (Patient Admission) message 3 for patient pid
+2026-11-26 14:55:26,505 INFO __main__: Sent AA ACK for message 3
+2026-11-26 14:55:26,505 INFO __main__: Client ('127.0.0.1', 53323) disconnected
+2026-11-26 14:55:26,506 INFO __main__: Disconnected from client: ('127.0.0.1', 53323)
+2026-11-26 14:56:18,305 INFO __main__: Connected to client: ('127.0.0.1', 53327)
+2026-11-26 14:56:18,375 INFO __main__: Received ORU^R01^ORU_R01 (control id 6) for patient PatientID^^^Hospital^PI
+2026-11-26 14:56:18,376 INFO app.integration.handlers.oru_handler: ORU message 6 for patient PatientID^^^Hospital^PI: 20 observation(s)
+2026-11-26 14:56:18,376 INFO __main__: Sent AA ACK for message 6
+2026-11-26 14:56:18,376 INFO __main__: Client ('127.0.0.1', 53327) disconnected
+2026-11-26 14:56:18,376 INFO __main__: Disconnected from client: ('127.0.0.1', 53327)
+2026-12-02 13:36:22,191 INFO root: Database connection pool initialized
+2026-12-02 13:36:22,191 INFO root: Starting CIS application
+2026-12-02 13:36:22,191 INFO app.integration.listener: HL7 listener running on 127.0.0.1:2575
+2026-12-02 13:37:54,527 INFO root: Database connection pool closed
