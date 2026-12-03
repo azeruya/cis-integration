@@ -6,6 +6,7 @@ from uuid import uuid4
 from app.database.connection import (
     connect_to_db,
     close_db_connection,
+    get_db_pool,
 )
 from app.integration.parser import parse_hl7_message
 from app.integration.message_repository import save_incoming_message
@@ -14,12 +15,12 @@ from app.integration.message_repository import save_incoming_message
 async def main():
     try:
         await connect_to_db()
+        pool = await get_db_pool()
 
         raw_message = Path(
             "sample_messages/sample_oru.hl7"
         ).read_text()
 
-        # Normalize line endings before editing the MSH segment.
         raw_message = raw_message.replace(
             "\r\n", "\r"
         ).replace("\n", "\r")
@@ -47,19 +48,26 @@ async def main():
         print("Test MSH-10:", metadata["message_control_id"])
 
         # Test 1: First submission
-        first_result = await save_incoming_message(
-            test_message,
-            metadata,
-        )
-        print("Test 1 - First submission:", first_result)
+        async with pool.acquire() as connection:
+            async with connection.transaction():
+                first_result = await save_incoming_message(
+                    connection,
+                    test_message,
+                    metadata,
+                )
 
+        print("Test 1 - First submission:", first_result)
         assert first_result["status"] == "new"
 
         # Test 2: Identical retransmission
-        second_result = await save_incoming_message(
-            test_message,
-            metadata,
-        )
+        async with pool.acquire() as connection:
+            async with connection.transaction():
+                second_result = await save_incoming_message(
+                    connection,
+                    test_message,
+                    metadata,
+                )
+
         print("Test 2 - Identical retransmission:", second_result)
 
         assert second_result["status"] == "duplicate"
@@ -70,10 +78,14 @@ async def main():
             test_message.rstrip("\r") + "\rZXX|CONFLICT_TEST"
         )
 
-        conflict_result = await save_incoming_message(
-            conflicting_message,
-            metadata,
-        )
+        async with pool.acquire() as connection:
+            async with connection.transaction():
+                conflict_result = await save_incoming_message(
+                    connection,
+                    conflicting_message,
+                    metadata,
+                )
+
         print("Test 3 - Conflicting payload:", conflict_result)
 
         assert conflict_result["status"] == "conflict"

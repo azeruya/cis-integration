@@ -5,8 +5,8 @@ from uuid import uuid4
 from app.database.connection import (
     connect_to_db,
     close_db_connection,
+    get_db_pool,
 )
-
 from app.integration.parser import parse_hl7_message
 from app.integration.message_repository import save_incoming_message
 from app.integration.observation_repository import (
@@ -15,11 +15,14 @@ from app.integration.observation_repository import (
 
 
 async def main():
-    await connect_to_db()
-
     try:
+        await connect_to_db()
+        pool = await get_db_pool()
+
+        test_control_id = f"MULTI-{uuid4().hex}"
+
         message = "\r".join([
-            "MSH|^~\\&|MINDRAY_EGATEWAY|MINDRAY|CIS|HOSPITAL|20190521153718.0000+0800||ORU^R01^ORU_R01|MULTI002|P|2.6",
+            f"MSH|^~\\&|MINDRAY_EGATEWAY|MINDRAY|CIS|HOSPITAL|20190521153718.0000+0800||ORU^R01^ORU_R01|{test_control_id}|P|2.6",
             "PID|||PatientID^^^Hospital^PI||Test^Patient",
             "PV1||I|ICU^ROOM1^BED1",
             "OBR|1|ORDER1|FILLER1|182777000^monitoring^SCT|||20190521153715.0000+0800",
@@ -34,35 +37,45 @@ async def main():
         if parsed_data is None:
             raise ValueError("Failed to parse multi-OBR message")
 
+        print("Test MSH-10:", test_control_id)
         print("Parsed group count:", len(parsed_data["observation_groups"]))
 
-        message_result = await save_incoming_message(
-            message,
-            parsed_data["metadata"],
-        )
+        async with pool.acquire() as connection:
+            async with connection.transaction():
 
-        print("Message result:", message_result)
+                message_result = await save_incoming_message(
+                    connection,
+                    message,
+                    parsed_data["metadata"],
+                )
 
-        if message_result["status"] == "new":
-            integration_message_id = message_result["message_id"]
+                print("Message result:", message_result)
 
-            result = await save_observation_group_and_results(
-                integration_message_id,
-                parsed_data
-            )
+                if message_result["status"] == "new":
+                    integration_message_id = message_result["message_id"]
 
-            print("Persistence result:", result)
+                    result = await save_observation_group_and_results(
+                        connection,
+                        integration_message_id,
+                        parsed_data,
+                    )
 
-            assert result["group_count"] == 2
-            assert result["observation_count"] == 3
+                    print("Persistence result:", result)
 
-        elif message_result["status"] == "duplicate":
-            print("Duplicate detected. Skipping observation persistence.")
+                    assert result["group_count"] == 2
+                    assert result["observation_count"] == 3
 
-        else:
-            raise ValueError(
-                "Conflicting message detected. Skipping observation persistence."
-            )
+                elif message_result["status"] == "duplicate":
+                    print(
+                        "Duplicate detected. "
+                        "Skipping observation persistence."
+                    )
+
+                else:
+                    raise ValueError(
+                        "Conflicting message detected. "
+                        "Skipping observation persistence."
+                    )
 
     finally:
         await close_db_connection()

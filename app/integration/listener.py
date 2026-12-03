@@ -37,13 +37,6 @@ async def send_ack(writer, metadata, acknowledgement_code):
 async def handle_message(writer, hl7_message):
     """
     Parse, route, and acknowledge a single HL7 message.
-
-    Always attempts to send an ACK: AA when the message was parsed and
-    routed, AE when it was parsed but routing rejected it (e.g.
-    unsupported message type) or when it failed to parse but enough of
-    MSH could still be recovered to address a reply to. If not even MSH
-    can be read, no ACK is possible and the failure is only logged --
-    the sender's own retry/timeout handling will apply.
     """
 
     parsed_data = parse_hl7_message(hl7_message)
@@ -55,8 +48,7 @@ async def handle_message(writer, hl7_message):
 
         if fallback_metadata is None:
             logger.error(
-                "No MSH segment recoverable; cannot send an ACK for "
-                "this message"
+                "No MSH segment recoverable; cannot send an ACK"
             )
             return
 
@@ -69,17 +61,33 @@ async def handle_message(writer, hl7_message):
         "Received %s (control id %s) for patient %s",
         metadata["message_type"],
         metadata["message_control_id"],
-        parsed_data["patient"].get("patient_id")
+        parsed_data["patient"].get("patient_id"),
     )
+
     logger.debug("Full parsed message: %s", parsed_data)
 
-    result = route_message(parsed_data)
+    try:
+        result = await route_message(parsed_data, hl7_message)
 
-    logger.debug("Processing result: %s", result)
+        logger.debug("Processing result: %s", result)
 
-    acknowledgement_code = (
-        "AA" if result and result.get("status") == "processed" else "AE"
-    )
+        # A newly persisted message or an identical retransmission
+        # is considered successfully accepted.
+        acknowledgement_code = (
+            "AA"
+            if result and result.get("status") in {
+                "processed",
+                "duplicate",
+            }
+            else "AE"
+        )
+
+    except Exception:
+        logger.exception(
+            "Failed to process HL7 message %s",
+            metadata.get("message_control_id"),
+        )
+        acknowledgement_code = "AE"
 
     await send_ack(writer, metadata, acknowledgement_code)
 

@@ -1,6 +1,5 @@
 from decimal import Decimal, InvalidOperation
 
-from app.database.connection import get_db_pool
 from app.integration.timestamp_utils import parse_hl7_timestamp
 
 
@@ -24,6 +23,7 @@ def parse_numeric_value(value, value_type):
         return None
 
 async def save_observation_group_and_results(
+    connection,
     integration_message_id,
     parsed_data
 ):
@@ -33,8 +33,6 @@ async def save_observation_group_and_results(
     All groups and observations from one HL7 message are saved
     inside a single database transaction.
     """
-
-    pool = await get_db_pool()
 
     observation_groups = parsed_data.get("observation_groups", [])
     unassociated_observations = parsed_data.get(
@@ -102,97 +100,94 @@ async def save_observation_group_and_results(
     observation_group_ids = []
     total_observation_count = 0
 
-    async with pool.acquire() as connection:
-        async with connection.transaction():
+    for group_data in observation_groups:
 
-            for group_data in observation_groups:
+        group = group_data["observation_group"]
+        observations = group_data["observations"]
 
-                group = group_data["observation_group"]
-                observations = group_data["observations"]
+        service_identifier = (
+            group.get(
+                "universal_service_identifier_components"
+            ) or {}
+        )
 
-                service_identifier = (
-                    group.get(
-                        "universal_service_identifier_components"
-                    ) or {}
-                )
+        group_observed_at = parse_hl7_timestamp(
+            group.get("observation_datetime")
+        )
 
-                group_observed_at = parse_hl7_timestamp(
-                    group.get("observation_datetime")
-                )
+        # Use the sequential index assigned by the parser.
+        group_index = group_data["group_index"]
 
-                # Use the sequential index assigned by the parser.
-                group_index = group_data["group_index"]
+        # -------------------------------------------------
+        # Insert OBR group
+        # -------------------------------------------------
 
-                # -------------------------------------------------
-                # Insert OBR group
-                # -------------------------------------------------
+        observation_group_id = await connection.fetchval(
+            group_query,
+            integration_message_id,
+            group_index,
+            group.get("placer_order_number") or None,
+            group.get("filler_order_number") or None,
+            service_identifier.get("identifier") or None,
+            service_identifier.get("text") or None,
+            service_identifier.get("coding_system") or None,
+            group_observed_at,
+        )
 
-                observation_group_id = await connection.fetchval(
-                    group_query,
-                    integration_message_id,
-                    group_index,
-                    group.get("placer_order_number") or None,
-                    group.get("filler_order_number") or None,
-                    service_identifier.get("identifier") or None,
-                    service_identifier.get("text") or None,
-                    service_identifier.get("coding_system") or None,
-                    group_observed_at,
-                )
+        observation_group_ids.append(observation_group_id)
 
-                observation_group_ids.append(observation_group_id)
+        # -------------------------------------------------
+        # Insert OBX records belonging to this OBR
+        # -------------------------------------------------
 
-                # -------------------------------------------------
-                # Insert OBX records belonging to this OBR
-                # -------------------------------------------------
+        for observation in observations:
 
-                for observation in observations:
+            identifier = (
+                observation.get(
+                    "observation_id_components"
+                ) or {}
+            )
 
-                    identifier = (
-                        observation.get(
-                            "observation_id_components"
-                        ) or {}
-                    )
+            units = (
+                observation.get("unit_components") or {}
+            )
 
-                    units = (
-                        observation.get("unit_components") or {}
-                    )
+            value_type = observation.get("value_type")
+            raw_value = observation.get("value")
 
-                    value_type = observation.get("value_type")
-                    raw_value = observation.get("value")
+            numeric_value = parse_numeric_value(
+                raw_value,
+                value_type
+            )
 
-                    numeric_value = parse_numeric_value(
-                        raw_value,
-                        value_type
-                    )
+            observed_at = parse_hl7_timestamp(
+                observation.get("timestamp")
+            )
 
-                    observed_at = parse_hl7_timestamp(
-                        observation.get("timestamp")
-                    )
+            await connection.execute(
+                observation_query,
+                observation_group_id,
+                observation.get("set_id") or None,
+                identifier.get("identifier") or None,
+                identifier.get("text") or None,
+                identifier.get("coding_system") or None,
+                observation.get("sub_id") or None,
+                value_type or None,
+                raw_value or None,
+                numeric_value,
+                units.get("identifier") or None,
+                units.get("text") or None,
+                observation.get("reference_range") or None,
+                observation.get("abnormal_flag") or None,
+                observation.get("status") or None,
+                observed_at,
+                observation.get(
+                    "resolved_equipment_instance_id"
+                ),
+                observation.get("raw_segment") or None,
+            )
 
-                    await connection.execute(
-                        observation_query,
-                        observation_group_id,
-                        observation.get("set_id") or None,
-                        identifier.get("identifier") or None,
-                        identifier.get("text") or None,
-                        identifier.get("coding_system") or None,
-                        observation.get("sub_id") or None,
-                        value_type or None,
-                        raw_value or None,
-                        numeric_value,
-                        units.get("identifier") or None,
-                        units.get("text") or None,
-                        observation.get("reference_range") or None,
-                        observation.get("abnormal_flag") or None,
-                        observation.get("status") or None,
-                        observed_at,
-                        observation.get(
-                            "resolved_equipment_instance_id"
-                        ),
-                        observation.get("raw_segment") or None,
-                    )
-
-                    total_observation_count += 1
+            total_observation_count += 1
 
     return {
         # Compatibility with the previous return structure
