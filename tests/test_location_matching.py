@@ -72,11 +72,15 @@ async def main():
                         admitted_at,
                         source_system
                     )
-                    VALUES ($1, $2, 'active', NOW(), 'CIS_TEST')
+                    VALUES ($1, $2, 'active', $3, 'CIS_TEST')
                     RETURNING admission_id;
                     """,
                     patient_id,
                     visit_number,
+                    datetime(
+                        2019, 5, 21, 13, 37, 15,
+                        tzinfo=timezone(timedelta(hours=8)),
+                    ),
                 )
 
         print("Test patient created:", patient_id)

@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict sxtgUWKexJnd3AkEpaFSAX4cJGGJ7BQ9eNkf8pN96DDg58bhsQNs4cFCn5DCIP3
+\restrict vBOX9cdOekLFMjutU2uzpb4JG9gnvM0GMWdzLW6uMT6tOTkU7KgJ8h2oV5OWgr4
 
 -- Dumped from database version 18.7 (Homebrew)
 -- Dumped by pg_dump version 18.4
@@ -299,7 +299,8 @@ CREATE TABLE public.observations (
     equipment_instance_id text,
     observation_site text,
     raw_obx_segment text,
-    received_at timestamp with time zone DEFAULT now() NOT NULL
+    received_at timestamp with time zone DEFAULT now() NOT NULL,
+    resolved_admission_location_id uuid
 );
 ALTER TABLE ONLY public.observations ALTER COLUMN observation_id SET (pg_attver=30868704);
 ALTER TABLE ONLY public.observations ALTER COLUMN observation_group_id SET (pg_attver=30868704);
@@ -321,6 +322,7 @@ ALTER TABLE ONLY public.observations ALTER COLUMN equipment_instance_id SET (pg_
 ALTER TABLE ONLY public.observations ALTER COLUMN observation_site SET (pg_attver=30868704);
 ALTER TABLE ONLY public.observations ALTER COLUMN raw_obx_segment SET (pg_attver=30868704);
 ALTER TABLE ONLY public.observations ALTER COLUMN received_at SET (pg_attver=30868704);
+ALTER TABLE ONLY public.observations ALTER COLUMN resolved_admission_location_id SET (pg_attver=33359792);
 
 
 ALTER TABLE public.observations OWNER TO fathiyaazelya;
@@ -605,6 +607,13 @@ CREATE INDEX idx_observations_observed_at ON public.observations USING btree (ob
 
 
 --
+-- Name: idx_observations_resolved_location; Type: INDEX; Schema: public; Owner: fathiyaazelya
+--
+
+CREATE INDEX idx_observations_resolved_location ON public.observations USING btree (resolved_admission_location_id);
+
+
+--
 -- Name: idx_patient_identifiers_lookup; Type: INDEX; Schema: public; Owner: fathiyaazelya
 --
 
@@ -698,6 +707,14 @@ ALTER TABLE ONLY public.observations
 
 
 --
+-- Name: observations observations_resolved_admission_location_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: fathiyaazelya
+--
+
+ALTER TABLE ONLY public.observations
+    ADD CONSTRAINT observations_resolved_admission_location_id_fkey FOREIGN KEY (resolved_admission_location_id) REFERENCES public.admission_locations(admission_location_id);
+
+
+--
 -- Name: patient_identifiers patient_identifiers_patient_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: fathiyaazelya
 --
 
@@ -709,5 +726,5 @@ ALTER TABLE ONLY public.patient_identifiers
 -- PostgreSQL database dump complete
 --
 
-\unrestrict sxtgUWKexJnd3AkEpaFSAX4cJGGJ7BQ9eNkf8pN96DDg58bhsQNs4cFCn5DCIP3
+\unrestrict vBOX9cdOekLFMjutU2uzpb4JG9gnvM0GMWdzLW6uMT6tOTkU7KgJ8h2oV5OWgr4
 

@@ -1,23 +1,15 @@
+
 import json
+
 
 async def match_patient(connection, patient):
     """
-    Match an HL7 patient against patient_identifiers.
-
-    Uses PID-3:
+    Match an HL7 patient using PID-3:
       - identifier value
       - assigning authority
       - identifier type
 
     Does not create patients automatically.
-
-    Returns:
-        {
-            "status": "matched" | "unmatched" | "ambiguous",
-            "patient_id": UUID | None,
-            "match_method": str | None,
-            "match_details": dict
-        }
     """
 
     identifier = patient.get("patient_identifier") or {}
@@ -26,18 +18,13 @@ async def match_patient(connection, patient):
     assigning_authority = identifier.get("assigning_authority")
     identifier_type = identifier.get("identifier_type_code")
 
-    # Need all three components for an exact match.
-    if not all([
-        identifier_value,
-        assigning_authority,
-        identifier_type,
-    ]):
+    if not all([identifier_value, assigning_authority, identifier_type]):
         return {
             "status": "unmatched",
             "patient_id": None,
             "match_method": None,
             "match_details": {
-                "reason": "missing_patient_identifier_components",
+                "reason": "missing_patient_identifier_components"
             },
         }
 
@@ -57,7 +44,6 @@ async def match_patient(connection, patient):
         identifier_type,
     )
 
-    # No matching identifier.
     if len(rows) == 0:
         return {
             "status": "unmatched",
@@ -71,7 +57,6 @@ async def match_patient(connection, patient):
             },
         }
 
-    # More than one patient has this identifier.
     if len(rows) > 1:
         return {
             "status": "ambiguous",
@@ -85,7 +70,6 @@ async def match_patient(connection, patient):
             },
         }
 
-    # Exactly one patient matched.
     return {
         "status": "matched",
         "patient_id": rows[0]["patient_id"],
@@ -100,12 +84,11 @@ async def match_patient(connection, patient):
 
 async def match_admission(connection, patient_id, patient):
     """
-    Match an HL7 visit against an admission.
+    Match PV1-19 against admissions.external_visit_id.
 
-    Uses PV1-19 (visit number) and verifies that the
-    admission belongs to the already-matched patient.
-
-    Does not create admissions automatically.
+    A discharged admission is not automatically rejected.
+    The observation timestamp is checked against the admission
+    period during location matching.
     """
 
     visit_number = patient.get("visit_number")
@@ -116,7 +99,7 @@ async def match_admission(connection, patient_id, patient):
             "admission_id": None,
             "match_method": None,
             "match_details": {
-                "reason": "patient_not_matched",
+                "reason": "patient_not_matched"
             },
         }
 
@@ -126,7 +109,7 @@ async def match_admission(connection, patient_id, patient):
             "admission_id": None,
             "match_method": None,
             "match_details": {
-                "reason": "missing_visit_number",
+                "reason": "missing_visit_number"
             },
         }
 
@@ -134,7 +117,9 @@ async def match_admission(connection, patient_id, patient):
         SELECT
             admission_id,
             patient_id,
-            status
+            status,
+            admitted_at,
+            discharged_at
         FROM admissions
         WHERE external_visit_id = $1
         LIMIT 2;
@@ -166,7 +151,6 @@ async def match_admission(connection, patient_id, patient):
 
     admission = rows[0]
 
-    # Never associate an observation with another patient's admission.
     if admission["patient_id"] != patient_id:
         return {
             "status": "conflict",
@@ -180,15 +164,14 @@ async def match_admission(connection, patient_id, patient):
             },
         }
 
-    if admission["status"] != "active":
+    if admission["status"] == "cancelled":
         return {
             "status": "conflict",
             "admission_id": None,
             "match_method": None,
             "match_details": {
-                "reason": "admission_not_active",
+                "reason": "admission_cancelled",
                 "visit_number": visit_number,
-                "admission_status": admission["status"],
             },
         }
 
@@ -196,56 +179,23 @@ async def match_admission(connection, patient_id, patient):
         "status": "matched",
         "admission_id": admission["admission_id"],
         "match_method": "patient_and_encounter",
+        "admitted_at": admission["admitted_at"],
+        "discharged_at": admission["discharged_at"],
+        "admission_status": admission["status"],
         "match_details": {
             "visit_number": visit_number,
+            "admission_status": admission["status"],
+            "admitted_at": admission["admitted_at"].isoformat(),
+            "discharged_at": (
+                admission["discharged_at"].isoformat()
+                if admission["discharged_at"]
+                else None
+            ),
         },
     }
 
-async def match_location(
-    connection,
-    admission_id,
-    patient,
-    observed_at,
-):
-    """
-    Match an HL7 patient location (PV1-3) against admission_locations.
 
-    Uses:
-      - admission_id
-      - department / point of care
-      - bed
-      - optional room
-      - optional facility
-      - observation group timestamp
-
-    Requires department and bed to avoid overly broad matches.
-
-    Returns:
-        {
-            "status": "matched" | "unmatched" | "ambiguous",
-            "admission_location_id": UUID | None,
-            "match_details": dict
-        }
-    """
-
-    if not admission_id:
-        return {
-            "status": "unmatched",
-            "admission_location_id": None,
-            "match_details": {
-                "reason": "admission_not_matched",
-            },
-        }
-
-    if not observed_at:
-        return {
-            "status": "unmatched",
-            "admission_location_id": None,
-            "match_details": {
-                "reason": "missing_observation_timestamp",
-            },
-        }
-
+def extract_location_components(patient):
     location = patient.get("patient_location_components") or {}
 
     def clean(value):
@@ -255,76 +205,189 @@ async def match_location(
         value = str(value).strip()
         return value or None
 
-    department = clean(location.get("point_of_care"))
-    room = clean(location.get("room"))
-    bed = clean(location.get("bed"))
-    facility = clean(location.get("facility"))
+    return {
+        "department": clean(location.get("point_of_care")),
+        "room": clean(location.get("room")),
+        "bed": clean(location.get("bed")),
+        "facility": clean(location.get("facility")),
+    }
 
-    # Department and bed are required for a sufficiently specific match.
+
+async def match_location(
+    connection,
+    admission_id,
+    patient,
+    observed_at,
+    patient_id=None,
+):
+    """
+    Match PV1-3 against admission_locations at the observation time.
+
+    If admission_id is available, matching is restricted to that
+    admission.
+
+    If admission_id is unavailable, a location-only fallback is
+    attempted. The fallback must identify exactly one valid
+    admission/location candidate.
+
+    A known patient_id restricts fallback candidates to that patient.
+    """
+
+    if not observed_at:
+        return {
+            "status": "unmatched",
+            "admission_location_id": None,
+            "admission_id": None,
+            "patient_id": None,
+            "match_method": None,
+            "match_details": {
+                "reason": "missing_observation_timestamp"
+            },
+        }
+
+    location = extract_location_components(patient)
+
+    department = location["department"]
+    room = location["room"]
+    bed = location["bed"]
+    facility = location["facility"]
+
     if not department or not bed:
         return {
             "status": "unmatched",
             "admission_location_id": None,
+            "admission_id": None,
+            "patient_id": None,
+            "match_method": None,
             "match_details": {
                 "reason": "insufficient_location_components",
-                "department": department,
-                "room": room,
-                "bed": bed,
-                "facility": facility,
+                **location,
             },
         }
 
-    query = """
-        SELECT
-            admission_location_id,
-            facility_code,
-            department_code,
-            room_code,
-            bed_code,
-            start_at,
-            end_at
-        FROM admission_locations
-        WHERE admission_id = $1
-          AND start_at <= $2
-          AND (
-              end_at IS NULL
-              OR $2 < end_at
-          )
-          AND department_code = $3
-          AND bed_code = $4
-          AND (
-              $5::text IS NULL
-              OR room_code = $5
-          )
-          AND (
-              $6::text IS NULL
-              OR facility_code = $6
-          )
-        LIMIT 2;
-    """
-
-    rows = await connection.fetch(
-        query,
-        admission_id,
-        observed_at,
-        department,
-        bed,
-        room,
-        facility,
-    )
-
     location_details = {
-        "department": department,
-        "room": room,
-        "bed": bed,
-        "facility": facility,
+        **location,
         "observed_at": observed_at.isoformat(),
     }
+
+    # Both queries enforce the historical admission and location
+    # intervals. The intervals use [start, end) semantics.
+    if admission_id:
+        query = """
+            SELECT
+                al.admission_location_id,
+                al.admission_id,
+                al.facility_code,
+                al.department_code,
+                al.room_code,
+                al.bed_code,
+                al.start_at,
+                al.end_at,
+                a.patient_id
+            FROM admission_locations al
+            JOIN admissions a
+              ON a.admission_id = al.admission_id
+            WHERE al.admission_id = $1
+              AND a.status <> 'cancelled'
+              AND a.admitted_at <= $2
+              AND (
+                  a.discharged_at IS NULL
+                  OR $2 < a.discharged_at
+              )
+              AND al.start_at <= $2
+              AND (
+                  al.end_at IS NULL
+                  OR $2 < al.end_at
+              )
+              AND al.department_code = $3
+              AND al.bed_code = $4
+              AND (
+                  $5::text IS NULL
+                  OR al.room_code = $5
+              )
+              AND (
+                  $6::text IS NULL
+                  OR al.facility_code = $6
+              )
+            LIMIT 2;
+        """
+
+        rows = await connection.fetch(
+            query,
+            admission_id,
+            observed_at,
+            department,
+            bed,
+            room,
+            facility,
+        )
+
+        match_method = "patient_and_location"
+
+    else:
+        # Location-only fallback. A matched patient, if available,
+        # restricts the candidate search to that patient.
+        query = """
+            SELECT
+                al.admission_location_id,
+                al.admission_id,
+                al.facility_code,
+                al.department_code,
+                al.room_code,
+                al.bed_code,
+                al.start_at,
+                al.end_at,
+                a.patient_id
+            FROM admission_locations al
+            JOIN admissions a
+              ON a.admission_id = al.admission_id
+            WHERE a.status <> 'cancelled'
+              AND a.admitted_at <= $1
+              AND (
+                  a.discharged_at IS NULL
+                  OR $1 < a.discharged_at
+              )
+              AND al.start_at <= $1
+              AND (
+                  al.end_at IS NULL
+                  OR $1 < al.end_at
+              )
+              AND al.department_code = $2
+              AND al.bed_code = $3
+              AND (
+                  $4::text IS NULL
+                  OR al.room_code = $4
+              )
+              AND (
+                  $5::text IS NULL
+                  OR al.facility_code = $5
+              )
+              AND (
+                  $6::uuid IS NULL
+                  OR a.patient_id = $6
+              )
+            LIMIT 2;
+        """
+
+        rows = await connection.fetch(
+            query,
+            observed_at,
+            department,
+            bed,
+            room,
+            facility,
+            patient_id,
+        )
+
+        match_method = "location_only"
 
     if len(rows) == 0:
         return {
             "status": "unmatched",
             "admission_location_id": None,
+            "admission_id": None,
+            "patient_id": None,
+            "match_method": None,
             "match_details": {
                 "reason": "location_not_found_at_observation_time",
                 **location_details,
@@ -335,35 +398,40 @@ async def match_location(
         return {
             "status": "ambiguous",
             "admission_location_id": None,
+            "admission_id": None,
+            "patient_id": None,
+            "match_method": None,
             "match_details": {
                 "reason": "multiple_locations_match",
                 **location_details,
             },
         }
 
-    matched_location = rows[0]
+    matched = rows[0]
 
     return {
         "status": "matched",
-        "admission_location_id": matched_location[
-            "admission_location_id"
-        ],
+        "admission_location_id": matched["admission_location_id"],
+        "admission_id": matched["admission_id"],
+        "patient_id": matched["patient_id"],
+        "match_method": match_method,
         "match_details": {
             **location_details,
             "matched_location": {
-                "facility_code": matched_location["facility_code"],
-                "department_code": matched_location["department_code"],
-                "room_code": matched_location["room_code"],
-                "bed_code": matched_location["bed_code"],
-                "start_at": matched_location["start_at"].isoformat(),
+                "facility_code": matched["facility_code"],
+                "department_code": matched["department_code"],
+                "room_code": matched["room_code"],
+                "bed_code": matched["bed_code"],
+                "start_at": matched["start_at"].isoformat(),
                 "end_at": (
-                    matched_location["end_at"].isoformat()
-                    if matched_location["end_at"]
+                    matched["end_at"].isoformat()
+                    if matched["end_at"]
                     else None
                 ),
             },
         },
     }
+
 
 async def match_and_update_observation_groups(
     connection,
@@ -371,14 +439,16 @@ async def match_and_update_observation_groups(
     patient,
 ):
     """
-    Match patient, admission, and historical location
-    for every observation group.
+    Match patient, admission, and location for every OBR group.
+
+    Group-level location matching uses OBR-7.
+    Individual observation location matching uses each OBX-14
+    timestamp stored in observations.observed_at.
 
     The caller manages the database transaction.
     """
 
     patient_result = await match_patient(connection, patient)
-
     patient_id = patient_result["patient_id"]
 
     admission_result = await match_admission(
@@ -387,60 +457,29 @@ async def match_and_update_observation_groups(
         patient,
     )
 
-    # Determine patient/admission matching status.
-    # Location matching is recorded separately.
-    if admission_result["status"] == "conflict":
-        match_status = "conflict"
-        match_method = None
+    admission_id = admission_result["admission_id"]
 
-    elif patient_result["status"] == "ambiguous":
-        match_status = "ambiguous"
-        match_method = None
+    # Do not use location-only fallback to override an ambiguous
+    # patient identity or a contradictory visit/admission identity.
+    allow_location_fallback = (
+        patient_result["status"] != "ambiguous"
+        and admission_result["status"] not in ("ambiguous", "conflict")
+    )
 
-    elif admission_result["status"] == "ambiguous":
-        match_status = "ambiguous"
-        match_method = None
-
-    elif (
-        patient_result["status"] == "matched"
-        and admission_result["status"] == "matched"
-    ):
-        match_status = "matched"
-        match_method = "patient_and_encounter"
-
-    else:
-        match_status = "unmatched"
-        match_method = "unmatched"
-
-    resolved_patient_id = patient_id
-    resolved_admission_id = admission_result["admission_id"]
-
-    match_conflict = None
-
-    if match_status == "conflict":
-        match_conflict = admission_result["match_details"].get(
-            "reason"
-        )
-
-    patient_admission_details = {
-        "patient_match": {
-            "status": patient_result["status"],
-            "details": patient_result["match_details"],
-        },
-        "admission_match": {
-            "status": admission_result["status"],
-            "details": admission_result["match_details"],
-        },
-    }
-
-    # Retrieve each group's timestamp before resolving its location.
     group_query = """
         SELECT group_observed_at
         FROM observation_groups
         WHERE observation_group_id = $1;
     """
 
-    update_query = """
+    observations_query = """
+        SELECT observation_id, observed_at
+        FROM observations
+        WHERE observation_group_id = $1
+        ORDER BY observation_id;
+    """
+
+    group_update_query = """
         UPDATE observation_groups
         SET
             resolved_patient_id = $2,
@@ -453,8 +492,15 @@ async def match_and_update_observation_groups(
         WHERE observation_group_id = $1;
     """
 
+    observation_update_query = """
+        UPDATE observations
+        SET resolved_admission_location_id = $2
+        WHERE observation_id = $1;
+    """
+
     updated_count = 0
     location_matches = []
+    observation_location_matches = []
 
     for observation_group_id in observation_group_ids:
 
@@ -469,30 +515,178 @@ async def match_and_update_observation_groups(
                 f"{observation_group_id}"
             )
 
-        observed_at = group["group_observed_at"]
+        group_observed_at = group["group_observed_at"]
 
-        location_result = await match_location(
-            connection,
-            resolved_admission_id,
-            patient,
-            observed_at,
-        )
+        # First resolve the OBR group using OBR-7.
+        group_location_result = {
+            "status": "unmatched",
+            "admission_location_id": None,
+            "admission_id": None,
+            "patient_id": None,
+            "match_method": None,
+            "match_details": {
+                "reason": "location_matching_not_attempted"
+            },
+        }
 
-        resolved_location_id = location_result[
+        if (
+            admission_result["status"] == "matched"
+            or allow_location_fallback
+        ):
+            group_location_result = await match_location(
+                connection,
+                admission_id,
+                patient,
+                group_observed_at,
+                patient_id=patient_id,
+            )
+
+        resolved_location_id = group_location_result[
             "admission_location_id"
         ]
 
-        # Store the matching results independently.
-        match_details = {
-            **patient_admission_details,
+        resolved_patient_id = patient_id
+        resolved_admission_id = admission_id
+
+        match_status = "unmatched"
+        match_method = "unmatched"
+        match_conflict = None
+
+        if admission_result["status"] == "conflict":
+            match_status = "conflict"
+            match_method = None
+            match_conflict = admission_result[
+                "match_details"
+            ].get("reason")
+
+        elif (
+            patient_result["status"] == "ambiguous"
+            or admission_result["status"] == "ambiguous"
+        ):
+            match_status = "ambiguous"
+            match_method = None
+
+        elif (
+            patient_result["status"] == "matched"
+            and admission_result["status"] == "matched"
+        ):
+            match_status = "matched"
+            match_method = "patient_and_encounter"
+
+        # A unique location-only result can resolve the group when
+        # PID-3 or PV1-19 could not resolve it.
+        if (
+            group_location_result["status"] == "matched"
+            and group_location_result["match_method"] == "location_only"
+        ):
+            resolved_patient_id = group_location_result["patient_id"]
+            resolved_admission_id = group_location_result["admission_id"]
+            match_status = "matched"
+            match_method = "location_only"
+
+        # If the patient was matched but the visit was not, a
+        # location-only result is still restricted to that patient.
+        if (
+            group_location_result["status"] == "matched"
+            and patient_result["status"] == "matched"
+            and admission_result["status"] == "unmatched"
+        ):
+            resolved_patient_id = group_location_result["patient_id"]
+            resolved_admission_id = group_location_result["admission_id"]
+            match_status = "matched"
+            match_method = "location_only"
+
+        # Match every OBX independently using its own OBX-14 time.
+        observation_rows = await connection.fetch(
+            observations_query,
+            observation_group_id,
+        )
+
+        group_observation_matches = []
+
+        for observation_row in observation_rows:
+            observation_id = observation_row["observation_id"]
+            observation_observed_at = observation_row["observed_at"]
+
+            observation_location_result = {
+                "status": "unmatched",
+                "admission_location_id": None,
+                "admission_id": None,
+                "patient_id": None,
+                "match_method": None,
+                "match_details": {
+                    "reason": "location_matching_not_attempted"
+                },
+            }
+
+            if (
+                admission_result["status"] == "matched"
+                or allow_location_fallback
+            ):
+                observation_location_result = await match_location(
+                    connection,
+                    resolved_admission_id,
+                    patient,
+                    observation_observed_at,
+                    patient_id=resolved_patient_id,
+                )
+
+            observation_location_id = observation_location_result[
+                "admission_location_id"
+            ]
+
+            result = await connection.execute(
+                observation_update_query,
+                observation_id,
+                observation_location_id,
+            )
+
+            if result != "UPDATE 1":
+                raise RuntimeError(
+                    "Failed to update observation location for "
+                    f"observation {observation_id}: {result}"
+                )
+
+            observation_match = {
+                "observation_id": observation_id,
+                **observation_location_result,
+            }
+
+            group_observation_matches.append(observation_match)
+            observation_location_matches.append(observation_match)
+
+        patient_admission_details = {
+            "patient_match": {
+                "status": patient_result["status"],
+                "details": patient_result["match_details"],
+            },
+            "admission_match": {
+                "status": admission_result["status"],
+                "details": admission_result["match_details"],
+            },
             "location_match": {
-                "status": location_result["status"],
-                "details": location_result["match_details"],
+                "status": group_location_result["status"],
+                "details": group_location_result["match_details"],
+            },
+            "observation_location_match_summary": {
+                "total": len(group_observation_matches),
+                "matched": sum(
+                    1 for item in group_observation_matches
+                    if item["status"] == "matched"
+                ),
+                "unmatched": sum(
+                    1 for item in group_observation_matches
+                    if item["status"] == "unmatched"
+                ),
+                "ambiguous": sum(
+                    1 for item in group_observation_matches
+                    if item["status"] == "ambiguous"
+                ),
             },
         }
 
         result = await connection.execute(
-            update_query,
+            group_update_query,
             observation_group_id,
             resolved_patient_id,
             resolved_admission_id,
@@ -500,7 +694,7 @@ async def match_and_update_observation_groups(
             match_status,
             match_method,
             match_conflict,
-            json.dumps(match_details),
+            json.dumps(patient_admission_details),
         )
 
         if result != "UPDATE 1":
@@ -513,13 +707,14 @@ async def match_and_update_observation_groups(
 
         location_matches.append({
             "observation_group_id": observation_group_id,
-            **location_result,
+            **group_location_result,
         })
 
     return {
         "patient_match": patient_result,
         "admission_match": admission_result,
         "location_matches": location_matches,
+        "observation_location_matches": observation_location_matches,
         "match_status": match_status,
         "match_method": match_method,
         "updated_group_count": updated_count,
