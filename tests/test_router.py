@@ -1,58 +1,74 @@
-from pathlib import Path
+import asyncio
+from unittest.mock import AsyncMock, patch
 
-from app.integration.parser import parse_hl7_message
 from app.integration.router import route_message
 
 
 def test_route_oru_message():
+    parsed_data = {
+        "metadata": {
+            "message_type": "ORU^R01^ORU_R01"
+        }
+    }
 
-    hl7_file_path = (
-        Path(__file__).parent.parent
-        / "sample_messages"
-        / "sample_oru.hl7"
-    )
+    raw_message = "sample ORU message"
 
-    raw_message = hl7_file_path.read_text()
+    expected = {
+        "status": "processed",
+        "observation_count": 2,
+    }
 
-    parsed_data = parse_hl7_message(raw_message)
+    with patch(
+        "app.integration.router.handle_oru",
+        new_callable=AsyncMock,
+    ) as mock_handler:
 
-    result = route_message(parsed_data)
+        mock_handler.return_value = expected
 
-    assert result is not None
-    assert result["status"] == "processed"
-    assert result["message_type"] == "ORU^R01^ORU_R01"
-    assert result["observation_count"] == 2
+        result = asyncio.run(
+            route_message(parsed_data, raw_message)
+        )
+
+        assert result == expected
+
+        mock_handler.assert_awaited_once_with(
+            parsed_data,
+            raw_message,
+        )
+
 
 def test_route_adt_a01_message():
+    parsed_data = {
+        "metadata": {
+            "message_type": "ADT^A01"
+        }
+    }
 
-    hl7_file_path = (
-        Path(__file__).parent.parent
-        / "sample_messages"
-        / "sample_adt_a01.hl7"
+    result = asyncio.run(
+        route_message(parsed_data, "sample ADT")
     )
 
-    raw_message = hl7_file_path.read_text()
+    assert result["status"] == "unsupported"
+    assert result["message_type"] == "ADT^A01"
 
-    parsed_data = parse_hl7_message(raw_message)
-
-    result = route_message(parsed_data)
-
-    assert result is not None
-    assert result["status"] == "processed"
-    assert result["event_type"] == "A01"
-    assert result["event_name"] == "Patient Admission"
-    assert result["patient_id"] == "P000123^^^HOSPITAL^MR"
 
 def test_route_unsupported_message():
-
     parsed_data = {
         "metadata": {
             "message_type": "XYZ^R01"
-        },
-        "patient": {},
-        "observations": []
+        }
     }
 
-    result = route_message(parsed_data)
+    result = asyncio.run(
+        route_message(parsed_data, "sample message")
+    )
 
     assert result["status"] == "unsupported"
+
+
+def test_route_invalid_message():
+    result = asyncio.run(
+        route_message(None, "")
+    )
+
+    assert result is None

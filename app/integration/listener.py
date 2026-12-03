@@ -73,14 +73,16 @@ async def handle_message(writer, hl7_message):
 
         # A newly persisted message or an identical retransmission
         # is considered successfully accepted.
-        acknowledgement_code = (
-            "AA"
-            if result and result.get("status") in {
-                "processed",
-                "duplicate",
-            }
-            else "AE"
-        )
+        status = result.get("status") if result else None
+
+        if status in {"processed", "duplicate"}:
+            acknowledgement_code = "AA"
+
+        elif status == "unsupported":
+            acknowledgement_code = "AR"
+
+        else:
+            acknowledgement_code = "AE"
 
     except Exception:
         logger.exception(

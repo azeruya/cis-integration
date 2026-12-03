@@ -1,14 +1,16 @@
 import logging
 
 from app.integration.handlers.oru_handler import handle_oru
-from app.integration.handlers.adt_handler import handle_adt
 
 logger = logging.getLogger(__name__)
 
 
 async def route_message(parsed_data, raw_message):
     """
-    Route a parsed HL7 message to its appropriate handler.
+    Route incoming HL7 messages to supported handlers.
+
+    This listener receives ORU messages from Mindray.
+    SIMRS ADT events are received through the separate HTTP API.
     """
 
     if parsed_data is None:
@@ -20,14 +22,12 @@ async def route_message(parsed_data, raw_message):
     if message_type.startswith("ORU"):
         return await handle_oru(parsed_data, raw_message)
 
-    elif message_type.startswith("ADT"):
-        # Keep the existing synchronous ADT handler for now.
-        return handle_adt(parsed_data)
+    logger.warning(
+        "Unsupported inbound HL7 message type: %s",
+        message_type,
+    )
 
-    else:
-        logger.warning("Unsupported message type: %s", message_type)
-
-        return {
-            "status": "unsupported",
-            "message_type": message_type,
-        }
+    return {
+        "status": "unsupported",
+        "message_type": message_type,
+    }

@@ -432,6 +432,51 @@ async def match_location(
         },
     }
 
+def admission_time_conflict(admission_result, observed_at):
+    """
+    Validate an observation timestamp against a matched
+    admission using [admitted_at, discharged_at) semantics.
+    """
+
+    if admission_result["status"] != "matched":
+        return None
+
+    if observed_at is None:
+        return "missing_observation_timestamp"
+
+    admitted_at = admission_result["admitted_at"]
+    discharged_at = admission_result["discharged_at"]
+
+    if observed_at < admitted_at:
+        return "observation_before_admission"
+
+    if (
+        discharged_at is not None
+        and observed_at >= discharged_at
+    ):
+        return "observation_at_or_after_discharge"
+
+    return None
+
+def group_time_conflict(admission_result, group_observed_at, observation_rows):
+    """Validate the OBR and all clinical OBXs against one encounter."""
+    conflict = admission_time_conflict(admission_result, group_observed_at)
+    if conflict is not None:
+        return conflict
+
+    for row in observation_rows:
+        is_structural = (
+            row["result_status"] == "X"
+            and not row["value_type"]
+            and not row["value_raw"]
+        )
+        if is_structural:
+            continue
+        conflict = admission_time_conflict(admission_result, row["observed_at"])
+        if conflict is not None:
+            return conflict
+    return None
+
 
 async def match_and_update_observation_groups(
     connection,
@@ -459,11 +504,12 @@ async def match_and_update_observation_groups(
 
     admission_id = admission_result["admission_id"]
 
-    # Do not use location-only fallback to override an ambiguous
-    # patient identity or a contradictory visit/admission identity.
+    # Pilot policy: never infer patient identity from bed occupancy alone.
+    # A known patient with no visit number may use restricted fallback.
     allow_location_fallback = (
-        patient_result["status"] != "ambiguous"
-        and admission_result["status"] not in ("ambiguous", "conflict")
+        admission_result["status"] == "unmatched"
+        and not patient.get("visit_number")
+        and patient_result["status"] == "matched"
     )
 
     group_query = """
@@ -473,7 +519,12 @@ async def match_and_update_observation_groups(
     """
 
     observations_query = """
-        SELECT observation_id, observed_at
+        SELECT
+            observation_id,
+            observed_at,
+            result_status,
+            value_type,
+            value_raw
         FROM observations
         WHERE observation_group_id = $1
         ORDER BY observation_id;
@@ -517,6 +568,15 @@ async def match_and_update_observation_groups(
 
         group_observed_at = group["group_observed_at"]
 
+        observation_rows = await connection.fetch(
+            observations_query,
+            observation_group_id,
+        )
+
+        temporal_conflict = group_time_conflict(
+            admission_result, group_observed_at, observation_rows
+        )
+
         # First resolve the OBR group using OBR-7.
         group_location_result = {
             "status": "unmatched",
@@ -529,7 +589,7 @@ async def match_and_update_observation_groups(
             },
         }
 
-        if (
+        if temporal_conflict is None and (
             admission_result["status"] == "matched"
             or allow_location_fallback
         ):
@@ -540,6 +600,36 @@ async def match_and_update_observation_groups(
                 group_observed_at,
                 patient_id=patient_id,
             )
+
+        # Validate the encounter found by restricted location fallback.
+        if (
+            allow_location_fallback
+            and group_location_result["status"] == "matched"
+        ):
+            fallback_admission = await connection.fetchrow(
+                """
+                SELECT admitted_at, discharged_at
+                FROM admissions
+                WHERE admission_id = $1;
+                """,
+                group_location_result["admission_id"],
+            )
+            if fallback_admission is None:
+                raise RuntimeError("Fallback admission disappeared")
+            temporal_conflict = group_time_conflict(
+                {"status": "matched", **dict(fallback_admission)},
+                group_observed_at,
+                observation_rows,
+            )
+            if temporal_conflict is not None:
+                group_location_result = {
+                    "status": "unmatched",
+                    "admission_location_id": None,
+                    "admission_id": None,
+                    "patient_id": None,
+                    "match_method": None,
+                    "match_details": {"reason": temporal_conflict},
+                }
 
         resolved_location_id = group_location_result[
             "admission_location_id"
@@ -552,7 +642,16 @@ async def match_and_update_observation_groups(
         match_method = "unmatched"
         match_conflict = None
 
-        if admission_result["status"] == "conflict":
+        if temporal_conflict is not None:
+            match_status = "conflict"
+            match_method = None
+            match_conflict = temporal_conflict
+
+            resolved_patient_id = None
+            resolved_admission_id = None
+            resolved_location_id = None
+
+        elif admission_result["status"] == "conflict":
             match_status = "conflict"
             match_method = None
             match_conflict = admission_result[
@@ -584,24 +683,8 @@ async def match_and_update_observation_groups(
             match_status = "matched"
             match_method = "location_only"
 
-        # If the patient was matched but the visit was not, a
-        # location-only result is still restricted to that patient.
-        if (
-            group_location_result["status"] == "matched"
-            and patient_result["status"] == "matched"
-            and admission_result["status"] == "unmatched"
-        ):
-            resolved_patient_id = group_location_result["patient_id"]
-            resolved_admission_id = group_location_result["admission_id"]
-            match_status = "matched"
-            match_method = "location_only"
-
-        # Match every OBX independently using its own OBX-14 time.
-        observation_rows = await connection.fetch(
-            observations_query,
-            observation_group_id,
-        )
-
+        # Match each OBX only within the group-resolved encounter.
+        # Do not re-query observation rows or infer another encounter.
         group_observation_matches = []
 
         for observation_row in observation_rows:
@@ -620,8 +703,9 @@ async def match_and_update_observation_groups(
             }
 
             if (
-                admission_result["status"] == "matched"
-                or allow_location_fallback
+                temporal_conflict is None
+                and match_status == "matched"
+                and resolved_admission_id is not None
             ):
                 observation_location_result = await match_location(
                     connection,
@@ -682,6 +766,9 @@ async def match_and_update_observation_groups(
                     1 for item in group_observation_matches
                     if item["status"] == "ambiguous"
                 ),
+            },
+            "temporal_validation": {
+                "conflict": temporal_conflict,
             },
         }
 

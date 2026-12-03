@@ -66,7 +66,11 @@ async def main():
                         admitted_at,
                         source_system
                     )
-                    VALUES ($1, $2, 'active', NOW(), 'CIS_TEST')
+                    VALUES (
+                        $1, $2, 'active',
+                        '2000-01-01T00:00:00+00:00'::timestamptz,
+                        'CIS_TEST'
+                    )
                     RETURNING admission_id;
                     """,
                     patient_id,
