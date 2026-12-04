@@ -15,3 +15,6 @@
 2026-12-02 13:36:22,191 INFO root: Starting CIS application
 2026-12-02 13:36:22,191 INFO app.integration.listener: HL7 listener running on 127.0.0.1:2575
 2026-12-02 13:37:54,527 INFO root: Database connection pool closed
+2026-12-04 06:45:52,503 INFO root: Database connection pool initialized
+2026-12-04 06:45:52,504 INFO root: Starting CIS application
+2026-12-04 06:45:52,504 INFO app.integration.listener: HL7 listener running on 127.0.0.1:2575
