@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict onAPpZtRy7KAVe3o0Wq3NeFacNrRfEgLuzetuyyL019eF0sgyLrdLHgbBDaKJDn
+\restrict nBmulf67te8X6PJVRbuBcU84bRtQhCGt9RG9tbRUx8bLq9fGTviNPlnYB0uqlfl
 
 -- Dumped from database version 18.7 (Homebrew)
 -- Dumped by pg_dump version 18.4
@@ -27,7 +27,7 @@ CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public;
 
 
 --
--- Name: EXTENSION btree_gist; Type: COMMENT; Schema: -; Owner: 
+-- Name: EXTENSION btree_gist; Type: COMMENT; Schema: -; Owner: -
 --
 
 COMMENT ON EXTENSION btree_gist IS 'support for indexing common datatypes in GiST';
@@ -41,7 +41,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public;
 
 
 --
--- Name: EXTENSION pgcrypto; Type: COMMENT; Schema: -; Owner: 
+-- Name: EXTENSION pgcrypto; Type: COMMENT; Schema: -; Owner: -
 --
 
 COMMENT ON EXTENSION pgcrypto IS 'cryptographic functions';
@@ -52,7 +52,7 @@ SET default_tablespace = '';
 SET default_table_access_method = heap;
 
 --
--- Name: admission_locations; Type: TABLE; Schema: public; Owner: fathiyaazelya
+-- Name: admission_locations; Type: TABLE; Schema: public; Owner: -
 --
 
 CREATE TABLE public.admission_locations (
@@ -84,10 +84,8 @@ ALTER TABLE ONLY public.admission_locations ALTER COLUMN source_system SET (pg_a
 ALTER TABLE ONLY public.admission_locations ALTER COLUMN created_at SET (pg_attver=30717368);
 
 
-ALTER TABLE public.admission_locations OWNER TO fathiyaazelya;
-
 --
--- Name: admissions; Type: TABLE; Schema: public; Owner: fathiyaazelya
+-- Name: admissions; Type: TABLE; Schema: public; Owner: -
 --
 
 CREATE TABLE public.admissions (
@@ -100,6 +98,7 @@ CREATE TABLE public.admissions (
     source_system text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    facility_code text,
     CONSTRAINT admissions_check CHECK (((discharged_at IS NULL) OR (discharged_at >= admitted_at))),
     CONSTRAINT admissions_status_check CHECK ((status = ANY (ARRAY['active'::text, 'discharged'::text, 'cancelled'::text])))
 );
@@ -112,12 +111,49 @@ ALTER TABLE ONLY public.admissions ALTER COLUMN discharged_at SET (pg_attver=306
 ALTER TABLE ONLY public.admissions ALTER COLUMN source_system SET (pg_attver=30650864);
 ALTER TABLE ONLY public.admissions ALTER COLUMN created_at SET (pg_attver=30650864);
 ALTER TABLE ONLY public.admissions ALTER COLUMN updated_at SET (pg_attver=30650864);
+ALTER TABLE ONLY public.admissions ALTER COLUMN facility_code SET (pg_attver=35720992);
 
-
-ALTER TABLE public.admissions OWNER TO fathiyaazelya;
 
 --
--- Name: devices; Type: TABLE; Schema: public; Owner: fathiyaazelya
+-- Name: adt_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.adt_events (
+    adt_event_id uuid DEFAULT gen_random_uuid() NOT NULL,
+    event_id text NOT NULL,
+    event_type text NOT NULL,
+    source_system text NOT NULL,
+    facility_code text NOT NULL,
+    occurred_at timestamp with time zone NOT NULL,
+    received_at timestamp with time zone DEFAULT now() NOT NULL,
+    payload jsonb NOT NULL,
+    payload_hash text NOT NULL,
+    patient_id uuid,
+    admission_id uuid,
+    processing_status text DEFAULT 'received'::text NOT NULL,
+    processed_at timestamp with time zone,
+    error_detail text,
+    CONSTRAINT adt_events_status_check CHECK ((processing_status = ANY (ARRAY['received'::text, 'processing'::text, 'processed'::text, 'failed'::text, 'needs_reconciliation'::text]))),
+    CONSTRAINT adt_events_type_check CHECK ((event_type = ANY (ARRAY['ADMISSION'::text, 'TRANSFER'::text, 'DISCHARGE'::text, 'PATIENT_UPDATE'::text])))
+);
+ALTER TABLE ONLY public.adt_events ALTER COLUMN adt_event_id SET (pg_attver=35802816);
+ALTER TABLE ONLY public.adt_events ALTER COLUMN event_id SET (pg_attver=35802816);
+ALTER TABLE ONLY public.adt_events ALTER COLUMN event_type SET (pg_attver=35802816);
+ALTER TABLE ONLY public.adt_events ALTER COLUMN source_system SET (pg_attver=35802816);
+ALTER TABLE ONLY public.adt_events ALTER COLUMN facility_code SET (pg_attver=35802816);
+ALTER TABLE ONLY public.adt_events ALTER COLUMN occurred_at SET (pg_attver=35802816);
+ALTER TABLE ONLY public.adt_events ALTER COLUMN received_at SET (pg_attver=35802816);
+ALTER TABLE ONLY public.adt_events ALTER COLUMN payload SET (pg_attver=35802816);
+ALTER TABLE ONLY public.adt_events ALTER COLUMN payload_hash SET (pg_attver=35802816);
+ALTER TABLE ONLY public.adt_events ALTER COLUMN patient_id SET (pg_attver=35802816);
+ALTER TABLE ONLY public.adt_events ALTER COLUMN admission_id SET (pg_attver=35802816);
+ALTER TABLE ONLY public.adt_events ALTER COLUMN processing_status SET (pg_attver=35802816);
+ALTER TABLE ONLY public.adt_events ALTER COLUMN processed_at SET (pg_attver=35802816);
+ALTER TABLE ONLY public.adt_events ALTER COLUMN error_detail SET (pg_attver=35802816);
+
+
+--
+-- Name: devices; Type: TABLE; Schema: public; Owner: -
 --
 
 CREATE TABLE public.devices (
@@ -142,10 +178,8 @@ ALTER TABLE ONLY public.devices ALTER COLUMN created_at SET (pg_attver=30692072)
 ALTER TABLE ONLY public.devices ALTER COLUMN updated_at SET (pg_attver=30692072);
 
 
-ALTER TABLE public.devices OWNER TO fathiyaazelya;
-
 --
--- Name: integration_messages; Type: TABLE; Schema: public; Owner: fathiyaazelya
+-- Name: integration_messages; Type: TABLE; Schema: public; Owner: -
 --
 
 CREATE TABLE public.integration_messages (
@@ -190,10 +224,8 @@ ALTER TABLE ONLY public.integration_messages ALTER COLUMN processed_at SET (pg_a
 ALTER TABLE ONLY public.integration_messages ALTER COLUMN error_detail SET (pg_attver=30765624);
 
 
-ALTER TABLE public.integration_messages OWNER TO fathiyaazelya;
-
 --
--- Name: integration_outbox; Type: TABLE; Schema: public; Owner: fathiyaazelya
+-- Name: integration_outbox; Type: TABLE; Schema: public; Owner: -
 --
 
 CREATE TABLE public.integration_outbox (
@@ -201,7 +233,7 @@ CREATE TABLE public.integration_outbox (
     destination_system text NOT NULL,
     message_type text NOT NULL,
     message_control_id text,
-    payload text NOT NULL,
+    payload text,
     status text DEFAULT 'pending'::text NOT NULL,
     attempt_count integer DEFAULT 0 NOT NULL,
     next_attempt_at timestamp with time zone DEFAULT now() NOT NULL,
@@ -209,7 +241,14 @@ CREATE TABLE public.integration_outbox (
     acknowledged_at timestamp with time zone,
     last_error text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT integration_outbox_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'sending'::text, 'sent'::text, 'acknowledged'::text, 'retry'::text, 'failed'::text])))
+    adt_event_id uuid,
+    admission_id uuid,
+    event_snapshot jsonb,
+    ack_code text,
+    ack_message text,
+    sent_at timestamp with time zone,
+    CONSTRAINT integration_outbox_content_check CHECK (((payload IS NOT NULL) OR (event_snapshot IS NOT NULL))),
+    CONSTRAINT integration_outbox_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'sending'::text, 'sent'::text, 'acknowledged'::text, 'retry'::text, 'failed'::text, 'needs_reconciliation'::text])))
 );
 ALTER TABLE ONLY public.integration_outbox ALTER COLUMN outbox_id SET (pg_attver=30909088);
 ALTER TABLE ONLY public.integration_outbox ALTER COLUMN destination_system SET (pg_attver=30909088);
@@ -223,12 +262,16 @@ ALTER TABLE ONLY public.integration_outbox ALTER COLUMN last_attempt_at SET (pg_
 ALTER TABLE ONLY public.integration_outbox ALTER COLUMN acknowledged_at SET (pg_attver=30909088);
 ALTER TABLE ONLY public.integration_outbox ALTER COLUMN last_error SET (pg_attver=30909088);
 ALTER TABLE ONLY public.integration_outbox ALTER COLUMN created_at SET (pg_attver=30909088);
+ALTER TABLE ONLY public.integration_outbox ALTER COLUMN adt_event_id SET (pg_attver=35975912);
+ALTER TABLE ONLY public.integration_outbox ALTER COLUMN admission_id SET (pg_attver=35982624);
+ALTER TABLE ONLY public.integration_outbox ALTER COLUMN event_snapshot SET (pg_attver=35983064);
+ALTER TABLE ONLY public.integration_outbox ALTER COLUMN ack_code SET (pg_attver=35983504);
+ALTER TABLE ONLY public.integration_outbox ALTER COLUMN ack_message SET (pg_attver=35983936);
+ALTER TABLE ONLY public.integration_outbox ALTER COLUMN sent_at SET (pg_attver=35984368);
 
-
-ALTER TABLE public.integration_outbox OWNER TO fathiyaazelya;
 
 --
--- Name: observation_groups; Type: TABLE; Schema: public; Owner: fathiyaazelya
+-- Name: observation_groups; Type: TABLE; Schema: public; Owner: -
 --
 
 CREATE TABLE public.observation_groups (
@@ -273,10 +316,8 @@ ALTER TABLE ONLY public.observation_groups ALTER COLUMN created_at SET (pg_attve
 ALTER TABLE ONLY public.observation_groups ALTER COLUMN resolved_admission_location_id SET (pg_attver=32884496);
 
 
-ALTER TABLE public.observation_groups OWNER TO fathiyaazelya;
-
 --
--- Name: observations; Type: TABLE; Schema: public; Owner: fathiyaazelya
+-- Name: observations; Type: TABLE; Schema: public; Owner: -
 --
 
 CREATE TABLE public.observations (
@@ -325,10 +366,8 @@ ALTER TABLE ONLY public.observations ALTER COLUMN received_at SET (pg_attver=308
 ALTER TABLE ONLY public.observations ALTER COLUMN resolved_admission_location_id SET (pg_attver=33359792);
 
 
-ALTER TABLE public.observations OWNER TO fathiyaazelya;
-
 --
--- Name: observations_observation_id_seq; Type: SEQUENCE; Schema: public; Owner: fathiyaazelya
+-- Name: observations_observation_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
 CREATE SEQUENCE public.observations_observation_id_seq
@@ -339,17 +378,15 @@ CREATE SEQUENCE public.observations_observation_id_seq
     CACHE 1;
 
 
-ALTER SEQUENCE public.observations_observation_id_seq OWNER TO fathiyaazelya;
-
 --
--- Name: observations_observation_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: fathiyaazelya
+-- Name: observations_observation_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.observations_observation_id_seq OWNED BY public.observations.observation_id;
 
 
 --
--- Name: patient_identifiers; Type: TABLE; Schema: public; Owner: fathiyaazelya
+-- Name: patient_identifiers; Type: TABLE; Schema: public; Owner: -
 --
 
 CREATE TABLE public.patient_identifiers (
@@ -375,10 +412,8 @@ ALTER TABLE ONLY public.patient_identifiers ALTER COLUMN valid_to SET (pg_attver
 ALTER TABLE ONLY public.patient_identifiers ALTER COLUMN created_at SET (pg_attver=30615648);
 
 
-ALTER TABLE public.patient_identifiers OWNER TO fathiyaazelya;
-
 --
--- Name: patients; Type: TABLE; Schema: public; Owner: fathiyaazelya
+-- Name: patients; Type: TABLE; Schema: public; Owner: -
 --
 
 CREATE TABLE public.patients (
@@ -397,17 +432,15 @@ ALTER TABLE ONLY public.patients ALTER COLUMN created_at SET (pg_attver=30594824
 ALTER TABLE ONLY public.patients ALTER COLUMN updated_at SET (pg_attver=30594824);
 
 
-ALTER TABLE public.patients OWNER TO fathiyaazelya;
-
 --
--- Name: observations observation_id; Type: DEFAULT; Schema: public; Owner: fathiyaazelya
+-- Name: observations observation_id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.observations ALTER COLUMN observation_id SET DEFAULT nextval('public.observations_observation_id_seq'::regclass);
 
 
 --
--- Name: admission_locations admission_locations_admission_id_tstzrange_excl; Type: CONSTRAINT; Schema: public; Owner: fathiyaazelya
+-- Name: admission_locations admission_locations_admission_id_tstzrange_excl; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.admission_locations
@@ -415,7 +448,7 @@ ALTER TABLE ONLY public.admission_locations
 
 
 --
--- Name: admission_locations admission_locations_pkey; Type: CONSTRAINT; Schema: public; Owner: fathiyaazelya
+-- Name: admission_locations admission_locations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.admission_locations
@@ -423,7 +456,7 @@ ALTER TABLE ONLY public.admission_locations
 
 
 --
--- Name: admissions admissions_pkey; Type: CONSTRAINT; Schema: public; Owner: fathiyaazelya
+-- Name: admissions admissions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.admissions
@@ -431,7 +464,15 @@ ALTER TABLE ONLY public.admissions
 
 
 --
--- Name: devices devices_pkey; Type: CONSTRAINT; Schema: public; Owner: fathiyaazelya
+-- Name: adt_events adt_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.adt_events
+    ADD CONSTRAINT adt_events_pkey PRIMARY KEY (adt_event_id);
+
+
+--
+-- Name: devices devices_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.devices
@@ -439,7 +480,7 @@ ALTER TABLE ONLY public.devices
 
 
 --
--- Name: integration_messages integration_messages_pkey; Type: CONSTRAINT; Schema: public; Owner: fathiyaazelya
+-- Name: integration_messages integration_messages_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.integration_messages
@@ -447,7 +488,7 @@ ALTER TABLE ONLY public.integration_messages
 
 
 --
--- Name: integration_outbox integration_outbox_pkey; Type: CONSTRAINT; Schema: public; Owner: fathiyaazelya
+-- Name: integration_outbox integration_outbox_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.integration_outbox
@@ -455,7 +496,7 @@ ALTER TABLE ONLY public.integration_outbox
 
 
 --
--- Name: observation_groups observation_groups_integration_message_id_group_index_key; Type: CONSTRAINT; Schema: public; Owner: fathiyaazelya
+-- Name: observation_groups observation_groups_integration_message_id_group_index_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.observation_groups
@@ -463,7 +504,7 @@ ALTER TABLE ONLY public.observation_groups
 
 
 --
--- Name: observation_groups observation_groups_pkey; Type: CONSTRAINT; Schema: public; Owner: fathiyaazelya
+-- Name: observation_groups observation_groups_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.observation_groups
@@ -471,7 +512,7 @@ ALTER TABLE ONLY public.observation_groups
 
 
 --
--- Name: observations observations_pkey; Type: CONSTRAINT; Schema: public; Owner: fathiyaazelya
+-- Name: observations observations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.observations
@@ -479,7 +520,7 @@ ALTER TABLE ONLY public.observations
 
 
 --
--- Name: patient_identifiers patient_identifiers_pkey; Type: CONSTRAINT; Schema: public; Owner: fathiyaazelya
+-- Name: patient_identifiers patient_identifiers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.patient_identifiers
@@ -487,7 +528,7 @@ ALTER TABLE ONLY public.patient_identifiers
 
 
 --
--- Name: patients patients_pkey; Type: CONSTRAINT; Schema: public; Owner: fathiyaazelya
+-- Name: patients patients_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.patients
@@ -495,147 +536,211 @@ ALTER TABLE ONLY public.patients
 
 
 --
--- Name: idx_admission_locations_device_mac; Type: INDEX; Schema: public; Owner: fathiyaazelya
+-- Name: adt_events uq_adt_events_source_event; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.adt_events
+    ADD CONSTRAINT uq_adt_events_source_event UNIQUE (source_system, facility_code, event_id);
+
+
+--
+-- Name: idx_admission_locations_device_mac; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_admission_locations_device_mac ON public.admission_locations USING btree (device_mac_observed) WHERE (device_mac_observed IS NOT NULL);
 
 
 --
--- Name: idx_admission_locations_location; Type: INDEX; Schema: public; Owner: fathiyaazelya
+-- Name: idx_admission_locations_location; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_admission_locations_location ON public.admission_locations USING btree (facility_code, department_code, room_code, bed_code, start_at, end_at);
 
 
 --
--- Name: idx_admission_locations_time; Type: INDEX; Schema: public; Owner: fathiyaazelya
+-- Name: idx_admission_locations_time; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_admission_locations_time ON public.admission_locations USING btree (admission_id, start_at, end_at);
 
 
 --
--- Name: idx_admissions_active; Type: INDEX; Schema: public; Owner: fathiyaazelya
+-- Name: idx_admissions_active; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_admissions_active ON public.admissions USING btree (status, admitted_at) WHERE (status = 'active'::text);
 
 
 --
--- Name: idx_admissions_external_visit; Type: INDEX; Schema: public; Owner: fathiyaazelya
+-- Name: idx_admissions_external_visit; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_admissions_external_visit ON public.admissions USING btree (external_visit_id) WHERE (external_visit_id IS NOT NULL);
 
 
 --
--- Name: idx_admissions_patient_time; Type: INDEX; Schema: public; Owner: fathiyaazelya
+-- Name: idx_admissions_patient_time; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_admissions_patient_time ON public.admissions USING btree (patient_id, admitted_at DESC);
 
 
 --
--- Name: idx_devices_mac_address; Type: INDEX; Schema: public; Owner: fathiyaazelya
+-- Name: idx_adt_events_admission; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_adt_events_admission ON public.adt_events USING btree (admission_id, occurred_at);
+
+
+--
+-- Name: idx_adt_events_patient; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_adt_events_patient ON public.adt_events USING btree (patient_id);
+
+
+--
+-- Name: idx_adt_events_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_adt_events_status ON public.adt_events USING btree (processing_status, received_at);
+
+
+--
+-- Name: idx_devices_mac_address; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_devices_mac_address ON public.devices USING btree (mac_address) WHERE (mac_address IS NOT NULL);
 
 
 --
--- Name: idx_integration_messages_control_id; Type: INDEX; Schema: public; Owner: fathiyaazelya
+-- Name: idx_integration_messages_control_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_integration_messages_control_id ON public.integration_messages USING btree (source_system, sending_application, sending_facility, message_control_id) WHERE (message_control_id IS NOT NULL);
 
 
 --
--- Name: idx_integration_messages_status; Type: INDEX; Schema: public; Owner: fathiyaazelya
+-- Name: idx_integration_messages_status; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_integration_messages_status ON public.integration_messages USING btree (processing_status, received_at);
 
 
 --
--- Name: idx_integration_outbox_pending; Type: INDEX; Schema: public; Owner: fathiyaazelya
+-- Name: idx_integration_outbox_pending; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_integration_outbox_pending ON public.integration_outbox USING btree (status, next_attempt_at) WHERE (status = ANY (ARRAY['pending'::text, 'retry'::text]));
 
 
 --
--- Name: idx_observation_groups_admission; Type: INDEX; Schema: public; Owner: fathiyaazelya
+-- Name: idx_observation_groups_admission; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_observation_groups_admission ON public.observation_groups USING btree (admission_id, group_observed_at);
 
 
 --
--- Name: idx_observation_groups_match_status; Type: INDEX; Schema: public; Owner: fathiyaazelya
+-- Name: idx_observation_groups_match_status; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_observation_groups_match_status ON public.observation_groups USING btree (match_status, created_at);
 
 
 --
--- Name: idx_observation_groups_resolved_location; Type: INDEX; Schema: public; Owner: fathiyaazelya
+-- Name: idx_observation_groups_resolved_location; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_observation_groups_resolved_location ON public.observation_groups USING btree (resolved_admission_location_id);
 
 
 --
--- Name: idx_observations_code_time; Type: INDEX; Schema: public; Owner: fathiyaazelya
+-- Name: idx_observations_code_time; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_observations_code_time ON public.observations USING btree (observation_code, observed_at);
 
 
 --
--- Name: idx_observations_group; Type: INDEX; Schema: public; Owner: fathiyaazelya
+-- Name: idx_observations_group; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_observations_group ON public.observations USING btree (observation_group_id);
 
 
 --
--- Name: idx_observations_observed_at; Type: INDEX; Schema: public; Owner: fathiyaazelya
+-- Name: idx_observations_observed_at; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_observations_observed_at ON public.observations USING btree (observed_at);
 
 
 --
--- Name: idx_observations_resolved_location; Type: INDEX; Schema: public; Owner: fathiyaazelya
+-- Name: idx_observations_resolved_location; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_observations_resolved_location ON public.observations USING btree (resolved_admission_location_id);
 
 
 --
--- Name: idx_patient_identifiers_lookup; Type: INDEX; Schema: public; Owner: fathiyaazelya
+-- Name: idx_outbox_admission; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_outbox_admission ON public.integration_outbox USING btree (admission_id, created_at);
+
+
+--
+-- Name: idx_patient_identifiers_lookup; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_patient_identifiers_lookup ON public.patient_identifiers USING btree (identifier_value, assigning_authority, identifier_type);
 
 
 --
--- Name: idx_patient_identifiers_patient; Type: INDEX; Schema: public; Owner: fathiyaazelya
+-- Name: idx_patient_identifiers_patient; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_patient_identifiers_patient ON public.patient_identifiers USING btree (patient_id);
 
 
 --
--- Name: uq_integration_messages_inbound_control; Type: INDEX; Schema: public; Owner: fathiyaazelya
+-- Name: uq_admissions_external_visit_scope; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_admissions_external_visit_scope ON public.admissions USING btree (source_system, facility_code, external_visit_id) WHERE ((source_system IS NOT NULL) AND (facility_code IS NOT NULL) AND (external_visit_id IS NOT NULL));
+
+
+--
+-- Name: uq_integration_messages_inbound_control; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX uq_integration_messages_inbound_control ON public.integration_messages USING btree (sending_application, sending_facility, message_control_id) WHERE ((direction = 'inbound'::text) AND (sending_application IS NOT NULL) AND (sending_facility IS NOT NULL) AND (message_control_id IS NOT NULL));
 
 
 --
--- Name: admission_locations admission_locations_admission_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: fathiyaazelya
+-- Name: uq_outbox_adt_event; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_outbox_adt_event ON public.integration_outbox USING btree (adt_event_id, destination_system, message_type) WHERE (adt_event_id IS NOT NULL);
+
+
+--
+-- Name: uq_outbox_message_control; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_outbox_message_control ON public.integration_outbox USING btree (destination_system, message_control_id) WHERE (message_control_id IS NOT NULL);
+
+
+--
+-- Name: uq_patient_identifiers_identity; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_patient_identifiers_identity ON public.patient_identifiers USING btree (identifier_value, assigning_authority, identifier_type) WHERE ((assigning_authority IS NOT NULL) AND (identifier_type IS NOT NULL));
+
+
+--
+-- Name: admission_locations admission_locations_admission_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.admission_locations
@@ -643,7 +748,7 @@ ALTER TABLE ONLY public.admission_locations
 
 
 --
--- Name: admission_locations admission_locations_device_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: fathiyaazelya
+-- Name: admission_locations admission_locations_device_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.admission_locations
@@ -651,7 +756,7 @@ ALTER TABLE ONLY public.admission_locations
 
 
 --
--- Name: admissions admissions_patient_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: fathiyaazelya
+-- Name: admissions admissions_patient_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.admissions
@@ -659,7 +764,39 @@ ALTER TABLE ONLY public.admissions
 
 
 --
--- Name: observation_groups observation_groups_admission_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: fathiyaazelya
+-- Name: adt_events adt_events_admission_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.adt_events
+    ADD CONSTRAINT adt_events_admission_id_fkey FOREIGN KEY (admission_id) REFERENCES public.admissions(admission_id);
+
+
+--
+-- Name: adt_events adt_events_patient_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.adt_events
+    ADD CONSTRAINT adt_events_patient_id_fkey FOREIGN KEY (patient_id) REFERENCES public.patients(patient_id);
+
+
+--
+-- Name: integration_outbox integration_outbox_admission_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.integration_outbox
+    ADD CONSTRAINT integration_outbox_admission_id_fkey FOREIGN KEY (admission_id) REFERENCES public.admissions(admission_id);
+
+
+--
+-- Name: integration_outbox integration_outbox_adt_event_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.integration_outbox
+    ADD CONSTRAINT integration_outbox_adt_event_id_fkey FOREIGN KEY (adt_event_id) REFERENCES public.adt_events(adt_event_id);
+
+
+--
+-- Name: observation_groups observation_groups_admission_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.observation_groups
@@ -667,7 +804,7 @@ ALTER TABLE ONLY public.observation_groups
 
 
 --
--- Name: observation_groups observation_groups_integration_message_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: fathiyaazelya
+-- Name: observation_groups observation_groups_integration_message_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.observation_groups
@@ -675,7 +812,7 @@ ALTER TABLE ONLY public.observation_groups
 
 
 --
--- Name: observation_groups observation_groups_resolved_admission_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: fathiyaazelya
+-- Name: observation_groups observation_groups_resolved_admission_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.observation_groups
@@ -683,7 +820,7 @@ ALTER TABLE ONLY public.observation_groups
 
 
 --
--- Name: observation_groups observation_groups_resolved_admission_location_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: fathiyaazelya
+-- Name: observation_groups observation_groups_resolved_admission_location_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.observation_groups
@@ -691,7 +828,7 @@ ALTER TABLE ONLY public.observation_groups
 
 
 --
--- Name: observation_groups observation_groups_resolved_patient_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: fathiyaazelya
+-- Name: observation_groups observation_groups_resolved_patient_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.observation_groups
@@ -699,7 +836,7 @@ ALTER TABLE ONLY public.observation_groups
 
 
 --
--- Name: observations observations_observation_group_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: fathiyaazelya
+-- Name: observations observations_observation_group_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.observations
@@ -707,7 +844,7 @@ ALTER TABLE ONLY public.observations
 
 
 --
--- Name: observations observations_resolved_admission_location_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: fathiyaazelya
+-- Name: observations observations_resolved_admission_location_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.observations
@@ -715,7 +852,7 @@ ALTER TABLE ONLY public.observations
 
 
 --
--- Name: patient_identifiers patient_identifiers_patient_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: fathiyaazelya
+-- Name: patient_identifiers patient_identifiers_patient_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.patient_identifiers
@@ -726,5 +863,5 @@ ALTER TABLE ONLY public.patient_identifiers
 -- PostgreSQL database dump complete
 --
 
-\unrestrict onAPpZtRy7KAVe3o0Wq3NeFacNrRfEgLuzetuyyL019eF0sgyLrdLHgbBDaKJDn
+\unrestrict nBmulf67te8X6PJVRbuBcU84bRtQhCGt9RG9tbRUx8bLq9fGTviNPlnYB0uqlfl
 
