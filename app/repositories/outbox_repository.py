@@ -102,3 +102,79 @@ async def find_outbox_by_id(
     )
 
     return dict(row) if row is not None else None
+
+
+async def lock_outbox_by_id(
+    connection,
+    outbox_id,
+):
+    """
+    Retrieve and lock an outbox record.
+
+    The row remains locked until the caller's
+    database transaction ends.
+    """
+
+    if not connection.is_in_transaction():
+
+        raise RuntimeError(
+            "Outbox row locking requires a transaction"
+        )
+
+    row = await connection.fetchrow(
+        """
+        SELECT *
+        FROM integration_outbox
+        WHERE outbox_id = $1
+        FOR UPDATE;
+        """,
+        outbox_id,
+    )
+
+    return dict(row) if row is not None else None
+
+
+async def persist_outbox_payload(
+    connection,
+    outbox_id,
+    payload,
+):
+    """
+    Persist the generated HL7 payload exactly once.
+
+    Does not change delivery status or attempt count.
+    """
+
+    if not connection.is_in_transaction():
+
+        raise RuntimeError(
+            "Payload persistence requires a transaction"
+        )
+
+    if not isinstance(payload, str) or not payload:
+
+        raise ValueError(
+            "HL7 payload is required"
+        )
+
+    row = await connection.fetchrow(
+        """
+        UPDATE integration_outbox
+        SET payload = $2
+        WHERE outbox_id = $1
+          AND payload IS NULL
+          AND status = 'pending'
+          AND attempt_count = 0
+        RETURNING *;
+        """,
+        outbox_id,
+        payload,
+    )
+
+    if row is None:
+
+        raise RuntimeError(
+            "Outbox payload could not be persisted"
+        )
+
+    return dict(row)
