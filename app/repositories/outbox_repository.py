@@ -203,7 +203,10 @@ async def find_outbox_queue_head(
         FROM integration_outbox
 
         WHERE destination_system = $1
-          AND status <> 'acknowledged'
+            AND status NOT IN (
+                'acknowledged',
+                'resolved'
+            )
 
         ORDER BY delivery_sequence ASC
 
@@ -247,8 +250,10 @@ async def find_next_eligible_outbox(
             FROM integration_outbox
 
             WHERE destination_system = $1
-
-              AND status <> 'acknowledged'
+                AND status NOT IN (
+                    'acknowledged',
+                    'resolved'
+                )
 
             ORDER BY delivery_sequence ASC
 
@@ -334,7 +339,10 @@ async def lock_next_eligible_outbox(
 
             WHERE destination_system = $1
 
-              AND status <> 'acknowledged'
+              AND status NOT IN (
+                  'acknowledged',
+                  'resolved'
+              )
 
             ORDER BY delivery_sequence ASC
 
