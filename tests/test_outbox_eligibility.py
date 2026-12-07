@@ -37,45 +37,55 @@ from tests.test_adt_service import (
 
 def delivery_db_test(scenario):
 
+    test_database = "cis_db_delivery_regression"
+
     if os.getenv("CIS_RUN_DB_TESTS") != "1":
 
         pytest.skip(
             "Database tests are disabled"
         )
 
-    if (
-        os.getenv("DB_NAME")
-        != "cis_db_delivery_test"
-    ):
+    if os.getenv("DB_NAME") != test_database:
 
         pytest.fail(
-            "Delivery tests require "
-            "cis_db_delivery_test"
+            f"Delivery tests require {test_database}"
         )
 
     async def guarded_scenario(connection):
 
-        actual_database = (
-            await connection.fetchval(
-                "SELECT current_database();"
+        actual_database = await connection.fetchval(
+            "SELECT current_database();"
+        )
+
+        assert actual_database == test_database
+
+        server_address = await connection.fetchval(
+            "SELECT host(inet_server_addr());"
+        )
+
+        assert server_address in {
+            None,
+            "127.0.0.1",
+            "::1",
+        }
+
+        for table in (
+            "integration_outbox",
+            "adt_events",
+            "admission_locations",
+            "admissions",
+            "patient_identifiers",
+            "patients",
+            "outbox_reconciliation_audit",
+        ):
+
+            count = await connection.fetchval(
+                f"SELECT COUNT(*) FROM {table};"
             )
-        )
 
-        assert actual_database == (
-            "cis_db_delivery_test"
-        )
-
-        count = await connection.fetchval(
-            """
-            SELECT COUNT(*)
-            FROM integration_outbox;
-            """
-        )
-
-        assert count == 0, (
-            "Delivery test database must "
-            "have an empty outbox"
-        )
+            assert count == 0, (
+                f"Test table {table} must be empty"
+            )
 
         await scenario(connection)
 

@@ -43,8 +43,7 @@ from tests.test_admission_lifecycle import (
     make_discharge,
 )
 
-
-TEST_DATABASE = "cis_db_delivery_test"
+TEST_DATABASE = "cis_db_delivery_regression"
 
 
 # ---------------------------------------------------------
@@ -64,6 +63,20 @@ async def verify_test_database(connection):
             f"{actual_database}"
         )
 
+    server_address = await connection.fetchval(
+        "SELECT host(inet_server_addr());"
+    )
+
+    if server_address not in {
+        None,
+        "127.0.0.1",
+        "::1",
+    }:
+
+        raise RuntimeError(
+            "Delivery tests require local PostgreSQL"
+        )
+
 
 async def verify_empty_database(connection):
 
@@ -76,6 +89,7 @@ async def verify_empty_database(connection):
         "admissions",
         "patient_identifiers",
         "patients",
+        "outbox_reconciliation_audit",
     ):
 
         count = await connection.fetchval(
@@ -92,6 +106,20 @@ async def verify_empty_database(connection):
 async def cleanup_test_records(connection):
 
     await verify_test_database(connection)
+
+    audit_count = await connection.fetchval(
+        """
+        SELECT COUNT(*)
+        FROM outbox_reconciliation_audit;
+        """
+    )
+
+    if audit_count != 0:
+
+        raise RuntimeError(
+            "Cleanup refused: reconciliation audit "
+            "records exist"
+        )
 
     # The database was verified to contain no
     # patient or ADT records before the test.
