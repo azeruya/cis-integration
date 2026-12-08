@@ -9,6 +9,7 @@ from pydantic import (
     Field,
     StringConstraints,
     model_validator,
+    field_validator,
 )
 
 
@@ -21,6 +22,15 @@ NonEmptyString = Annotated[
     StringConstraints(
         strip_whitespace=True,
         min_length=1,
+    ),
+]
+
+LocationName = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        min_length=1,
+        max_length=255,
     ),
 ]
 
@@ -86,9 +96,39 @@ class DischargeDetails(AdmissionReference):
 # ---------------------------------------------------------
 
 class LocationDetails(ADTBaseModel):
+
     department_code: NonEmptyString
+    department_name: Optional[LocationName] = None
+
     room_code: Optional[NonEmptyString] = None
+    room_name: Optional[LocationName] = None
+
     bed_code: NonEmptyString
+    bed_name: Optional[LocationName] = None
+
+    @field_validator(
+        "department_name",
+        "room_name",
+        "bed_name",
+    )
+    @classmethod
+    def validate_location_name(cls, value):
+
+        if value is None:
+
+            return value
+
+        if any(
+            ord(character) < 32
+            or 127 <= ord(character) <= 159
+            for character in value
+        ):
+
+            raise ValueError(
+                "Location name contains control characters"
+            )
+
+        return value
 
 
 # ---------------------------------------------------------

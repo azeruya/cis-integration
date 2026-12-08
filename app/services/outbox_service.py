@@ -91,6 +91,10 @@ def build_admission_snapshot(admission):
 def build_location_snapshot(location):
     """
     Build the historical location snapshot.
+
+    Canonical codes define location identity.
+    Optional names preserve descriptive metadata
+    supplied by the source system.
     """
 
     if location is None:
@@ -102,9 +106,22 @@ def build_location_snapshot(location):
         ),
         "admission_id": location["admission_id"],
         "facility_code": location["facility_code"],
+
         "department_code": location["department_code"],
+        "department_name": location.get(
+            "department_name"
+        ),
+
         "room_code": location["room_code"],
+        "room_name": location.get(
+            "room_name"
+        ),
+
         "bed_code": location["bed_code"],
+        "bed_name": location.get(
+            "bed_name"
+        ),
+
         "start_at": location["start_at"],
         "end_at": location["end_at"],
     })
@@ -235,14 +252,41 @@ def build_event_snapshot(
 
         expected = event.data.location
 
+        # Canonical location identity must match
+        # the incoming ADT event.
+
         for field in (
             "department_code",
             "room_code",
             "bed_code",
         ):
-            if location[field] != getattr(expected, field):
+
+            if location[field] != getattr(
+                expected,
+                field,
+            ):
+
                 raise ValueError(
                     "Location snapshot does not match event"
+                )
+
+        # Descriptive metadata must also match
+        # the canonical location persisted for this event.
+
+        for field in (
+            "department_name",
+            "room_name",
+            "bed_name",
+        ):
+
+            if location.get(field) != getattr(
+                expected,
+                field,
+                None,
+            ):
+
+                raise ValueError(
+                    "Location name snapshot does not match event"
                 )
 
     return {

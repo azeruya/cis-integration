@@ -220,6 +220,9 @@ async def create_initial_admission(
         bed_code=location_data.bed_code,
         start_at=admission_data.admitted_at,
         source_system=event.source_system,
+        department_name=location_data.department_name,
+        room_name=location_data.room_name,
+        bed_name=location_data.bed_name,
     )
 
     return {
@@ -450,6 +453,9 @@ async def transfer_admission(
         bed_code=new_location.bed_code,
         start_at=effective_at,
         source_system=event.source_system,
+        department_name=new_location.department_name,
+        room_name=new_location.room_name,
+        bed_name=new_location.bed_name,
     )
 
     return {

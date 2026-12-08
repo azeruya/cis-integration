@@ -87,9 +87,18 @@ async def create_admission_location(
     bed_code,
     start_at,
     source_system,
+    *,
+    department_name=None,
+    room_name=None,
+    bed_name=None,
 ):
     """
     Create an open-ended historical location record.
+
+    Location codes define canonical identity.
+
+    Optional names are descriptive metadata
+    supplied by the source system.
     """
 
     row = await connection.fetchrow(
@@ -101,9 +110,15 @@ async def create_admission_location(
             room_code,
             bed_code,
             start_at,
-            source_system
+            source_system,
+            department_name,
+            room_name,
+            bed_name
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        VALUES (
+            $1, $2, $3, $4, $5,
+            $6, $7, $8, $9, $10
+        )
         RETURNING *;
         """,
         admission_id,
@@ -113,6 +128,9 @@ async def create_admission_location(
         bed_code,
         start_at,
         source_system,
+        department_name,
+        room_name,
+        bed_name,
     )
 
     return dict(row)
