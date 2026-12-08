@@ -1,0 +1,662 @@
+from app.repositories.observation_repository import (
+    find_historical_observation_groups,
+)
+
+from app.observations.retrieval_utils import (
+    DEFAULT_HISTORY_LIMIT,
+    DEFAULT_HOSPITAL_TIMEZONE,
+    MAX_HISTORY_OFFSET,
+    build_observation_date_range,
+    validate_history_pagination,
+)
+
+from app.database.connection import get_db_pool
+
+from app.mapping.observation_mapper import (
+    OBSERVATION_DEFINITIONS,
+    get_observation_definition,
+    map_observation,
+)
+
+from app.repositories.observation_repository import (
+    find_retrieval_admission,
+    find_latest_observation_group,
+)
+
+
+# =========================================================
+# Exceptions
+# =========================================================
+
+class ObservationAdmissionNotFoundError(Exception):
+    pass
+
+
+class ObservationNotFoundError(Exception):
+    pass
+
+
+# =========================================================
+# Serialization helpers
+# =========================================================
+
+def serialize_identifier(value):
+
+    if value is None:
+        return None
+
+    return str(value)
+
+
+def serialize_location(location):
+
+    if location is None:
+        return None
+
+    return {
+        "admission_location_id": serialize_identifier(
+            location["admission_location_id"]
+        ),
+        "facility_code": location["facility_code"],
+        "department_code": location["department_code"],
+        "department_name": location["department_name"],
+        "room_code": location["room_code"],
+        "room_name": location["room_name"],
+        "bed_code": location["bed_code"],
+        "bed_name": location["bed_name"],
+    }
+
+
+# =========================================================
+# Measurement metadata
+# =========================================================
+
+def build_measurement_metadata(
+    definition,
+    status,
+    candidate_count=0,
+    mapped=None,
+    abnormal_flags=None,
+):
+
+    return {
+        "status": status,
+
+        "unit": definition.display_unit,
+
+        "measurement_source": (
+            definition.measurement_source
+        ),
+
+        "observation_code": (
+            definition.observation_code
+        ),
+
+        "coding_system": (
+            definition.coding_system
+        ),
+
+        "candidate_count": candidate_count,
+
+        "observation_id": (
+            mapped.observation_id
+            if mapped is not None
+            else None
+        ),
+
+        "observed_at": (
+            mapped.observed_at
+            if mapped is not None
+            else None
+        ),
+
+        "equipment_instance_id": (
+            mapped.equipment_instance_id
+            if mapped is not None
+            else None
+        ),
+
+        "sub_id": (
+            mapped.sub_id
+            if mapped is not None
+            else None
+        ),
+
+        "resolved_admission_location_id": (
+            mapped.resolved_admission_location_id
+            if mapped is not None
+            else None
+        ),
+
+        "abnormal_flags": (
+            abnormal_flags
+            if mapped is not None
+            else None
+        ),
+
+        "result_status": (
+            mapped.result_status
+            if mapped is not None
+            else None
+        ),
+
+        "confirmed_by_user": (
+            mapped.confirmed_by_user
+            if mapped is not None
+            else None
+        ),
+    }
+
+
+# =========================================================
+# Aggregate one observation group
+# =========================================================
+
+def aggregate_observation_group(group):
+    """
+    Convert one repository observation group into a
+    structured clinical observation record.
+
+    Never combine measurements from different groups.
+
+    Missing, invalid or ambiguous parameters remain
+    null and are explicitly identified in metadata.
+    """
+
+    candidates = {
+
+        definition.field_name: []
+
+        for definition in OBSERVATION_DEFINITIONS
+    }
+
+    # -----------------------------------------------------
+    # 1. Collect recognized measurement candidates
+    # -----------------------------------------------------
+
+    for record in group["observations"]:
+
+        definition = get_observation_definition(
+            record.get("coding_system"),
+            record.get("observation_code"),
+        )
+
+        if definition is None:
+
+            continue
+
+        # Structural OBXs are not clinical measurement
+        # candidates and must not introduce ambiguity.
+
+        is_structural = (
+            record.get("result_status") == "X"
+            and not record.get("value_type")
+            and not record.get("value_raw")
+        )
+
+        if is_structural:
+
+            continue
+
+        candidates[
+            definition.field_name
+        ].append(record)
+
+    # -----------------------------------------------------
+    # 2. Initialize the structured response
+    # -----------------------------------------------------
+
+    vital_signs = {}
+
+    units = {}
+
+    measurements = {}
+
+    available_count = 0
+
+    missing_count = 0
+
+    invalid_count = 0
+
+    ambiguous_count = 0
+
+    # -----------------------------------------------------
+    # 3. Resolve each supported parameter
+    # -----------------------------------------------------
+
+    for definition in OBSERVATION_DEFINITIONS:
+
+        field = definition.field_name
+
+        field_candidates = candidates[field]
+
+        candidate_count = len(
+            field_candidates
+        )
+
+        vital_signs[field] = None
+
+        units[field] = definition.display_unit
+
+        # No measurement supplied.
+
+        if candidate_count == 0:
+
+            missing_count += 1
+
+            measurements[field] = (
+                build_measurement_metadata(
+                    definition,
+                    status="missing",
+                )
+            )
+
+            continue
+
+        # Multiple candidates cannot safely be reduced
+        # to one measurement without a channel policy.
+
+        if candidate_count > 1:
+
+            ambiguous_count += 1
+
+            measurements[field] = (
+                build_measurement_metadata(
+                    definition,
+                    status="ambiguous",
+                    candidate_count=candidate_count,
+                )
+            )
+
+            continue
+
+        # Exactly one measurement candidate.
+
+        record = field_candidates[0]
+
+        mapped = map_observation(record)
+
+        if mapped is None:
+
+            invalid_count += 1
+
+            measurements[field] = (
+                build_measurement_metadata(
+                    definition,
+                    status="invalid",
+                    candidate_count=1,
+                )
+            )
+
+            continue
+
+        # One valid and unambiguous measurement.
+
+        vital_signs[field] = mapped.value
+
+        available_count += 1
+
+        measurements[field] = (
+            build_measurement_metadata(
+                definition,
+                status="available",
+                candidate_count=1,
+                mapped=mapped,
+                abnormal_flags=record.get(
+                    "abnormal_flags"
+                ),
+            )
+        )
+
+    # -----------------------------------------------------
+    # 4. Determine overall record availability
+    # -----------------------------------------------------
+
+    if available_count == len(
+        OBSERVATION_DEFINITIONS
+    ):
+
+        record_status = "complete"
+
+    elif available_count > 0:
+
+        record_status = "partial"
+
+    else:
+
+        record_status = "unavailable"
+
+    # -----------------------------------------------------
+    # 5. Construct the final internal response
+    # -----------------------------------------------------
+
+    return {
+        "observation_group_id": serialize_identifier(
+            group["observation_group_id"]
+        ),
+
+        "visit_number": group["visit_number"],
+
+        "observed_at": group["group_observed_at"],
+
+        "received_at": group["message_received_at"],
+
+        "record_status": record_status,
+
+        "location": serialize_location(
+            group["location"]
+        ),
+
+        "location_status": (
+            "resolved"
+            if group["location"] is not None
+            else "unresolved"
+        ),
+
+        "vital_signs": vital_signs,
+
+        "units": units,
+
+        "measurements": measurements,
+
+        "summary": {
+            "supported_parameters": len(
+                OBSERVATION_DEFINITIONS
+            ),
+            "available": available_count,
+            "missing": missing_count,
+            "invalid": invalid_count,
+            "ambiguous": ambiguous_count,
+        },
+    }
+
+
+# =========================================================
+# Latest observation retrieval
+# =========================================================
+
+async def retrieve_latest_observation(
+    connection,
+    *,
+    source_system,
+    facility_code,
+    visit_number,
+    sender_application,
+    sender_facility,
+):
+    """
+    Retrieve and aggregate the latest observation group
+    for an authorized encounter.
+
+    The caller manages the database transaction.
+    """
+
+    if not connection.is_in_transaction():
+
+        raise RuntimeError(
+            "Observation retrieval requires a transaction"
+        )
+
+    admission = await find_retrieval_admission(
+        connection,
+        source_system=source_system,
+        facility_code=facility_code,
+        visit_number=visit_number,
+    )
+
+    if (
+        admission is None
+        or admission["status"] not in (
+            "active",
+            "discharged",
+        )
+    ):
+
+        raise ObservationAdmissionNotFoundError(
+            "Admission not found"
+        )
+
+    group = await find_latest_observation_group(
+        connection,
+        source_system=source_system,
+        facility_code=facility_code,
+        visit_number=visit_number,
+        sender_application=sender_application,
+        sender_facility=sender_facility,
+    )
+
+    if group is None:
+
+        raise ObservationNotFoundError(
+            "No eligible observations found"
+        )
+
+    return aggregate_observation_group(
+        group
+    )
+
+
+# =========================================================
+# Public service operation
+# =========================================================
+
+async def get_latest_observation(
+    *,
+    source_system,
+    facility_code,
+    visit_number,
+    sender_application,
+    sender_facility,
+):
+    """
+    Public service operation used by the API layer.
+
+    Admission lookup and observation retrieval use
+    one consistent read-only database snapshot.
+    """
+
+    pool = await get_db_pool()
+
+    async with pool.acquire() as connection:
+
+        async with connection.transaction(
+            isolation="repeatable_read",
+            readonly=True,
+        ):
+
+            return await retrieve_latest_observation(
+                connection,
+                source_system=source_system,
+                facility_code=facility_code,
+                visit_number=visit_number,
+                sender_application=sender_application,
+                sender_facility=sender_facility,
+            )
+        
+# =========================================================
+# Historical observation retrieval
+# =========================================================
+
+async def retrieve_historical_observations(
+    connection,
+    *,
+    source_system,
+    facility_code,
+    visit_number,
+    sender_application,
+    sender_facility,
+    start_date,
+    end_date,
+    timezone_name=DEFAULT_HOSPITAL_TIMEZONE,
+    limit=DEFAULT_HISTORY_LIMIT,
+    offset=0,
+):
+    """
+    Retrieve eligible historical observations
+    for an authorized encounter.
+
+    Date-range filtering uses the group observation
+    timestamp, not the message receipt timestamp.
+
+    The caller manages the database transaction.
+    """
+
+    if not connection.is_in_transaction():
+
+        raise RuntimeError(
+            "Observation retrieval requires a transaction"
+        )
+
+    date_range = build_observation_date_range(
+        start_date,
+        end_date,
+        timezone_name,
+    )
+
+    validate_history_pagination(
+        limit,
+        offset,
+    )
+
+    # Verify encounter existence and authorization.
+
+    admission = await find_retrieval_admission(
+        connection,
+        source_system=source_system,
+        facility_code=facility_code,
+        visit_number=visit_number,
+    )
+
+    if (
+        admission is None
+        or admission["status"] not in (
+            "active",
+            "discharged",
+        )
+    ):
+
+        raise ObservationAdmissionNotFoundError(
+            "Admission not found"
+        )
+
+    # Retrieve one extra group to determine whether
+    # another page is available.
+
+    groups = await find_historical_observation_groups(
+        connection,
+        source_system=source_system,
+        facility_code=facility_code,
+        visit_number=visit_number,
+        sender_application=sender_application,
+        sender_facility=sender_facility,
+        start_at=date_range.start_at,
+        end_at_exclusive=(
+            date_range.end_at_exclusive
+        ),
+        limit=limit + 1,
+        offset=offset,
+    )
+
+    has_more = len(groups) > limit
+
+    page_groups = groups[:limit]
+
+    records = [
+
+        aggregate_observation_group(group)
+
+        for group in page_groups
+    ]
+
+    candidate_next_offset = (
+        offset + len(records)
+    )
+
+    offset_limit_reached = (
+        has_more
+        and candidate_next_offset > MAX_HISTORY_OFFSET
+    )
+
+    next_offset = (
+        candidate_next_offset
+        if has_more and not offset_limit_reached
+        else None
+    )
+
+    return {
+        "visit_number": visit_number,
+
+        "start_date": date_range.start_date,
+
+        "end_date": date_range.end_date,
+
+        "timezone": date_range.timezone,
+
+        "pagination": {
+            "limit": limit,
+            "offset": offset,
+            "returned": len(records),
+            "has_more": has_more,
+            "next_offset": next_offset,
+            "offset_limit_reached": (
+                offset_limit_reached
+            ),
+        },
+
+        "records": records,
+    }
+
+
+# =========================================================
+# Public historical service operation
+# =========================================================
+
+async def get_historical_observations(
+    *,
+    source_system,
+    facility_code,
+    visit_number,
+    sender_application,
+    sender_facility,
+    start_date,
+    end_date,
+    timezone_name=DEFAULT_HOSPITAL_TIMEZONE,
+    limit=DEFAULT_HISTORY_LIMIT,
+    offset=0,
+):
+
+    # Validate before acquiring a database connection.
+
+    build_observation_date_range(
+        start_date,
+        end_date,
+        timezone_name,
+    )
+
+    validate_history_pagination(
+        limit,
+        offset,
+    )
+
+    pool = await get_db_pool()
+
+    async with pool.acquire() as connection:
+
+        async with connection.transaction(
+            isolation="repeatable_read",
+            readonly=True,
+        ):
+
+            return await retrieve_historical_observations(
+                connection,
+                source_system=source_system,
+                facility_code=facility_code,
+                visit_number=visit_number,
+                sender_application=sender_application,
+                sender_facility=sender_facility,
+                start_date=start_date,
+                end_date=end_date,
+                timezone_name=timezone_name,
+                limit=limit,
+                offset=offset,
+            )

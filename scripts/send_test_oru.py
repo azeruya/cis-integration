@@ -45,6 +45,8 @@ def build_oru_message(
     visit_number="E2E-REG-001",
     patient_name="Synthetic^Integration",
     dob="20000520",
+    profile="basic",
+    result_status="F",
 ):
 
     # Restrict command-line identifiers to simple
@@ -168,6 +170,59 @@ def build_oru_message(
         ),
     ]
 
+    if profile not in ("basic", "icu"):
+
+        raise ValueError(
+            "Unsupported synthetic observation profile"
+        )
+
+    if profile == "icu":
+
+        observations.extend([
+
+            (
+                "4",
+                "150021^MDC_PRESS_BLD_NONINV_SYS^MDC",
+                "120",
+                "266016^MDC_DIM_MMHG^MDC",
+            ),
+
+            (
+                "5",
+                "150022^MDC_PRESS_BLD_NONINV_DIA^MDC",
+                "78",
+                "266016^MDC_DIM_MMHG^MDC",
+            ),
+
+            (
+                "6",
+                "150023^MDC_PRESS_BLD_NONINV_MEAN^MDC",
+                "92",
+                "266016^MDC_DIM_MMHG^MDC",
+            ),
+
+            (
+                "7",
+                "150344^MDC_TEMP^MDC",
+                "36.8",
+                "268192^MDC_DIM_DEGC^MDC",
+            ),
+
+            (
+                "8",
+                "150087^MDC_PRESS_BLD_VEN_CENT_MEAN^MDC",
+                "8",
+                "266016^MDC_DIM_MMHG^MDC",
+            ),
+
+        ])
+
+    if result_status not in ("F", "R", "X"):
+
+        raise ValueError(
+            "Unsupported synthetic result status"
+        )
+
     obx_segments = []
 
     for set_id, code, value, unit in observations:
@@ -178,9 +233,9 @@ def build_oru_message(
                 1: set_id,
                 2: "NM",
                 3: code,
-                5: value,
+                5: value if result_status != "X" else "",
                 6: unit,
-                11: "F",
+                11: result_status,
                 14: observation_time,
             },
         )
@@ -330,6 +385,18 @@ def main():
         default="20000520",
     )
 
+    parser.add_argument(
+        "--profile",
+        choices=["basic", "icu"],
+        default="basic",
+    )
+
+    parser.add_argument(
+        "--result-status",
+        choices=["F", "R", "X"],
+        default="F",
+    )
+
     args = parser.parse_args()
 
     payload = build_oru_message(
@@ -340,6 +407,8 @@ def main():
         visit_number=args.visit,
         patient_name=args.name,
         dob=args.dob,
+        profile=args.profile,
+        result_status=args.result_status,
     )
 
     print("\nOutgoing synthetic ORU:")

@@ -115,3 +115,36 @@
 2026-12-07 14:30:34,357 INFO app.integration.listener: Client ('127.0.0.1', 60851) disconnected
 2026-12-07 14:30:34,357 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 60851)
 2026-12-07 14:38:43,441 INFO root: Database connection pool closed
+2026-12-08 11:08:04,163 INFO root: Database connection pool initialized
+2026-12-08 11:08:04,164 INFO root: Starting CIS application
+2026-12-08 11:08:04,164 INFO app.integration.listener: HL7 listener running on 127.0.0.1:2575
+2026-12-08 11:09:07,202 INFO app.integration.listener: Connected to client: ('127.0.0.1', 56000)
+2026-12-08 11:09:07,256 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id ICU-DEMO-ORU-001) for patient ICU-DEMO-MRN-001^^^HOSPITAL01^PI
+2026-12-08 11:09:07,301 INFO app.integration.handlers.oru_handler: Processed ORU message ICU-DEMO-ORU-001 for patient ICU-DEMO-MRN-001^^^HOSPITAL01^PI: 1 OBR group(s), 8 observation(s)
+2026-12-08 11:09:07,302 INFO app.integration.listener: Sent AA ACK for message ICU-DEMO-ORU-001
+2026-12-08 11:09:07,302 INFO app.integration.listener: Client ('127.0.0.1', 56000) disconnected
+2026-12-08 11:09:07,302 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 56000)
+2026-12-08 11:10:08,938 INFO app.integration.listener: Connected to client: ('127.0.0.1', 56010)
+2026-12-08 11:10:08,981 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id ICU-DEMO-ORU-002) for patient ICU-DEMO-MRN-001^^^HOSPITAL01^PI
+2026-12-08 11:10:09,000 INFO app.integration.handlers.oru_handler: Processed ORU message ICU-DEMO-ORU-002 for patient ICU-DEMO-MRN-001^^^HOSPITAL01^PI: 1 OBR group(s), 8 observation(s)
+2026-12-08 11:10:09,000 INFO app.integration.listener: Sent AA ACK for message ICU-DEMO-ORU-002
+2026-12-08 11:10:09,001 INFO app.integration.listener: Client ('127.0.0.1', 56010) disconnected
+2026-12-08 11:10:09,001 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 56010)
+2026-12-08 11:10:13,232 INFO app.integration.listener: Connected to client: ('127.0.0.1', 56014)
+2026-12-08 11:10:13,272 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id ICU-DEMO-ORU-003) for patient ICU-DEMO-MRN-001^^^HOSPITAL01^PI
+2026-12-08 11:10:13,286 INFO app.integration.handlers.oru_handler: Processed ORU message ICU-DEMO-ORU-003 for patient ICU-DEMO-MRN-001^^^HOSPITAL01^PI: 1 OBR group(s), 8 observation(s)
+2026-12-08 11:10:13,287 INFO app.integration.listener: Sent AA ACK for message ICU-DEMO-ORU-003
+2026-12-08 11:10:13,287 INFO app.integration.listener: Client ('127.0.0.1', 56014) disconnected
+2026-12-08 11:10:13,287 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 56014)
+2026-12-08 11:10:18,713 INFO app.integration.listener: Connected to client: ('127.0.0.1', 56018)
+2026-12-08 11:10:18,778 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id ICU-DEMO-ORU-004) for patient ICU-DEMO-MRN-001^^^HOSPITAL01^PI
+2026-12-08 11:10:18,794 INFO app.integration.handlers.oru_handler: Processed ORU message ICU-DEMO-ORU-004 for patient ICU-DEMO-MRN-001^^^HOSPITAL01^PI: 1 OBR group(s), 8 observation(s)
+2026-12-08 11:10:18,794 INFO app.integration.listener: Sent AA ACK for message ICU-DEMO-ORU-004
+2026-12-08 11:10:18,795 INFO app.integration.listener: Client ('127.0.0.1', 56018) disconnected
+2026-12-08 11:10:18,795 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 56018)
+2026-12-08 11:10:31,320 INFO app.integration.listener: Connected to client: ('127.0.0.1', 56022)
+2026-12-08 11:10:31,383 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id ICU-DEMO-ORU-005) for patient ICU-DEMO-MRN-001^^^HOSPITAL01^PI
+2026-12-08 11:10:31,399 INFO app.integration.handlers.oru_handler: Processed ORU message ICU-DEMO-ORU-005 for patient ICU-DEMO-MRN-001^^^HOSPITAL01^PI: 1 OBR group(s), 8 observation(s)
+2026-12-08 11:10:31,400 INFO app.integration.listener: Sent AA ACK for message ICU-DEMO-ORU-005
+2026-12-08 11:10:31,400 INFO app.integration.listener: Client ('127.0.0.1', 56022) disconnected
+2026-12-08 11:10:31,400 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 56022)
