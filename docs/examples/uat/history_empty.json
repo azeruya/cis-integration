@@ -1,0 +1,15 @@
+{
+    "visit_number": "UAT-ICU-REG-003",
+    "start_date": "2026-12-08",
+    "end_date": "2026-12-08",
+    "timezone": "Asia/Jakarta",
+    "pagination": {
+        "limit": 100,
+        "offset": 0,
+        "returned": 0,
+        "has_more": false,
+        "next_offset": null,
+        "offset_limit_reached": false
+    },
+    "records": []
+}

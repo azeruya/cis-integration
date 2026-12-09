@@ -148,3 +148,50 @@
 2026-12-08 11:10:31,400 INFO app.integration.listener: Sent AA ACK for message ICU-DEMO-ORU-005
 2026-12-08 11:10:31,400 INFO app.integration.listener: Client ('127.0.0.1', 56022) disconnected
 2026-12-08 11:10:31,400 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 56022)
+2026-12-08 11:25:48,481 INFO root: Database connection pool closed
+2026-12-08 11:48:15,843 INFO root: Database connection pool initialized
+2026-12-08 11:48:15,843 INFO root: Starting CIS application
+2026-12-08 11:48:15,843 INFO app.integration.listener: HL7 listener running on 127.0.0.1:2575
+2026-12-08 11:50:23,596 INFO app.integration.listener: Connected to client: ('127.0.0.1', 56843)
+2026-12-08 11:50:23,669 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id UAT-ICU-ORU-001-001) for patient UAT-ICU-MRN-001^^^1371010^PI
+2026-12-08 11:50:23,753 INFO app.integration.handlers.oru_handler: Processed ORU message UAT-ICU-ORU-001-001 for patient UAT-ICU-MRN-001^^^1371010^PI: 1 OBR group(s), 8 observation(s)
+2026-12-08 11:50:23,753 INFO app.integration.listener: Sent AA ACK for message UAT-ICU-ORU-001-001
+2026-12-08 11:50:23,754 INFO app.integration.listener: Client ('127.0.0.1', 56843) disconnected
+2026-12-08 11:50:23,754 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 56843)
+2026-12-08 11:50:23,754 INFO app.integration.listener: Connected to client: ('127.0.0.1', 56844)
+2026-12-08 11:50:23,801 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id UAT-ICU-ORU-001-003) for patient UAT-ICU-MRN-001^^^1371010^PI
+2026-12-08 11:50:23,810 INFO app.integration.handlers.oru_handler: Processed ORU message UAT-ICU-ORU-001-003 for patient UAT-ICU-MRN-001^^^1371010^PI: 1 OBR group(s), 8 observation(s)
+2026-12-08 11:50:23,811 INFO app.integration.listener: Sent AA ACK for message UAT-ICU-ORU-001-003
+2026-12-08 11:50:23,811 INFO app.integration.listener: Client ('127.0.0.1', 56844) disconnected
+2026-12-08 11:50:23,811 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 56844)
+2026-12-08 11:50:23,811 INFO app.integration.listener: Connected to client: ('127.0.0.1', 56845)
+2026-12-08 11:50:23,850 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id UAT-ICU-ORU-001-004) for patient UAT-ICU-MRN-001^^^1371010^PI
+2026-12-08 11:50:23,862 INFO app.integration.handlers.oru_handler: Processed ORU message UAT-ICU-ORU-001-004 for patient UAT-ICU-MRN-001^^^1371010^PI: 1 OBR group(s), 8 observation(s)
+2026-12-08 11:50:23,862 INFO app.integration.listener: Sent AA ACK for message UAT-ICU-ORU-001-004
+2026-12-08 11:50:23,862 INFO app.integration.listener: Client ('127.0.0.1', 56845) disconnected
+2026-12-08 11:50:23,862 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 56845)
+2026-12-08 11:50:23,863 INFO app.integration.listener: Connected to client: ('127.0.0.1', 56846)
+2026-12-08 11:50:23,901 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id UAT-ICU-ORU-001-005) for patient UAT-ICU-MRN-001^^^1371010^PI
+2026-12-08 11:50:23,911 INFO app.integration.handlers.oru_handler: Processed ORU message UAT-ICU-ORU-001-005 for patient UAT-ICU-MRN-001^^^1371010^PI: 1 OBR group(s), 8 observation(s)
+2026-12-08 11:50:23,911 INFO app.integration.listener: Sent AA ACK for message UAT-ICU-ORU-001-005
+2026-12-08 11:50:23,911 INFO app.integration.listener: Client ('127.0.0.1', 56846) disconnected
+2026-12-08 11:50:23,912 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 56846)
+2026-12-08 11:50:23,912 INFO app.integration.listener: Connected to client: ('127.0.0.1', 56847)
+2026-12-08 11:50:23,950 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id UAT-ICU-ORU-001-002) for patient UAT-ICU-MRN-001^^^1371010^PI
+2026-12-08 11:50:23,962 INFO app.integration.handlers.oru_handler: Processed ORU message UAT-ICU-ORU-001-002 for patient UAT-ICU-MRN-001^^^1371010^PI: 1 OBR group(s), 8 observation(s)
+2026-12-08 11:50:23,962 INFO app.integration.listener: Sent AA ACK for message UAT-ICU-ORU-001-002
+2026-12-08 11:50:23,962 INFO app.integration.listener: Client ('127.0.0.1', 56847) disconnected
+2026-12-08 11:50:23,962 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 56847)
+2026-12-08 11:50:23,963 INFO app.integration.listener: Connected to client: ('127.0.0.1', 56848)
+2026-12-08 11:50:23,984 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id UAT-ICU-ORU-002-001) for patient UAT-ICU-MRN-002^^^1371010^PI
+2026-12-08 11:50:23,990 INFO app.integration.handlers.oru_handler: Processed ORU message UAT-ICU-ORU-002-001 for patient UAT-ICU-MRN-002^^^1371010^PI: 1 OBR group(s), 3 observation(s)
+2026-12-08 11:50:23,990 INFO app.integration.listener: Sent AA ACK for message UAT-ICU-ORU-002-001
+2026-12-08 11:50:23,990 INFO app.integration.listener: Client ('127.0.0.1', 56848) disconnected
+2026-12-08 11:50:23,990 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 56848)
+2026-12-08 11:50:23,991 INFO app.integration.listener: Connected to client: ('127.0.0.1', 56849)
+2026-12-08 11:50:24,012 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id UAT-ICU-ORU-002-002) for patient UAT-ICU-MRN-002^^^1371010^PI
+2026-12-08 11:50:24,021 INFO app.integration.handlers.oru_handler: Processed ORU message UAT-ICU-ORU-002-002 for patient UAT-ICU-MRN-002^^^1371010^PI: 1 OBR group(s), 3 observation(s)
+2026-12-08 11:50:24,021 INFO app.integration.listener: Sent AA ACK for message UAT-ICU-ORU-002-002
+2026-12-08 11:50:24,021 INFO app.integration.listener: Client ('127.0.0.1', 56849) disconnected
+2026-12-08 11:50:24,021 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 56849)
+2026-12-08 12:25:23,918 INFO root: Database connection pool closed

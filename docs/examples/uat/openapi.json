@@ -1,0 +1,1509 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "CIS Integration API",
+        "description": "SIMRS-CIS-Mindray integration API",
+        "version": "0.1.0"
+    },
+    "paths": {
+        "/api/v1/health": {
+            "get": {
+                "tags": [
+                    "Health"
+                ],
+                "summary": "Health Check",
+                "description": "Check whether the HTTP API is running.",
+                "operationId": "health_check_api_v1_health_get",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/health/ready": {
+            "get": {
+                "tags": [
+                    "Health"
+                ],
+                "summary": "Readiness Check",
+                "description": "Check whether the API can communicate with PostgreSQL.",
+                "operationId": "readiness_check_api_v1_health_ready_get",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/adt/events": {
+            "post": {
+                "tags": [
+                    "ADT"
+                ],
+                "summary": "Receive Adt Event",
+                "description": "Receive and process an ADT event from SIMRS.\n\nSuccessful new events are durably persisted\nbefore returning HTTP 202.\n\nIdentical retries return HTTP 200.",
+                "operationId": "receive_adt_event_api_v1_adt_events_post",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "oneOf": [
+                                    {
+                                        "$ref": "#/components/schemas/AdmissionEvent"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/TransferEvent"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/DischargeEvent"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/PatientUpdateEvent"
+                                    }
+                                ],
+                                "title": "Event",
+                                "discriminator": {
+                                    "propertyName": "event_type",
+                                    "mapping": {
+                                        "ADMISSION": "#/components/schemas/AdmissionEvent",
+                                        "TRANSFER": "#/components/schemas/TransferEvent",
+                                        "DISCHARGE": "#/components/schemas/DischargeEvent",
+                                        "PATIENT_UPDATE": "#/components/schemas/PatientUpdateEvent"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "202": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            }
+                        }
+                    },
+                    "200": {
+                        "description": "Duplicate event"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "description": "Patient or admission not found"
+                    },
+                    "409": {
+                        "description": "Event or clinical state conflict"
+                    },
+                    "500": {
+                        "description": "Internal processing failure"
+                    },
+                    "503": {
+                        "description": "Integration unavailable"
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "APIKeyHeader": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/observations/{visit_number}/latest": {
+            "get": {
+                "tags": [
+                    "Observations"
+                ],
+                "summary": "Retrieve Latest",
+                "description": "Retrieve the latest eligible observation group\nfor an authorized patient encounter.\n\nMeasurements are not combined across groups.",
+                "operationId": "retrieve_latest_api_v1_observations__visit_number__latest_get",
+                "security": [
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "visit_number",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255,
+                            "description": "SIMRS registration or visit number",
+                            "title": "Visit Number"
+                        },
+                        "description": "SIMRS registration or visit number"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ObservationRecord"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "404": {
+                        "description": "Admission or observation not found"
+                    },
+                    "422": {
+                        "description": "Invalid request"
+                    },
+                    "500": {
+                        "description": "Retrieval failure"
+                    },
+                    "503": {
+                        "description": "Observation retrieval unavailable"
+                    }
+                }
+            }
+        },
+        "/api/v1/observations/{visit_number}": {
+            "get": {
+                "tags": [
+                    "Observations"
+                ],
+                "summary": "Retrieve History",
+                "description": "Retrieve eligible historical observation groups\nwithin the configured hospital calendar dates.\n\nRecords are returned in chronological order.",
+                "operationId": "retrieve_history_api_v1_observations__visit_number__get",
+                "security": [
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "visit_number",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255,
+                            "description": "SIMRS registration or visit number",
+                            "title": "Visit Number"
+                        },
+                        "description": "SIMRS registration or visit number"
+                    },
+                    {
+                        "name": "start_date",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "date",
+                            "description": "First calendar date, inclusive",
+                            "title": "Start Date"
+                        },
+                        "description": "First calendar date, inclusive"
+                    },
+                    {
+                        "name": "end_date",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "date",
+                            "description": "Last calendar date, inclusive",
+                            "title": "End Date"
+                        },
+                        "description": "Last calendar date, inclusive"
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 500,
+                            "minimum": 1,
+                            "default": 100,
+                            "title": "Limit"
+                        }
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 100000,
+                            "minimum": 0,
+                            "default": 0,
+                            "title": "Offset"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HistoricalObservationResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "404": {
+                        "description": "Admission not found"
+                    },
+                    "422": {
+                        "description": "Invalid date range or pagination"
+                    },
+                    "500": {
+                        "description": "Retrieval failure"
+                    },
+                    "503": {
+                        "description": "Observation retrieval unavailable"
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "AdmissionData": {
+                "properties": {
+                    "patient": {
+                        "$ref": "#/components/schemas/PatientDemographics"
+                    },
+                    "admission": {
+                        "$ref": "#/components/schemas/AdmissionDetails"
+                    },
+                    "location": {
+                        "$ref": "#/components/schemas/LocationDetails"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "patient",
+                    "admission",
+                    "location"
+                ],
+                "title": "AdmissionData"
+            },
+            "AdmissionDetails": {
+                "properties": {
+                    "visit_number": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Visit Number"
+                    },
+                    "admitted_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Admitted At"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "visit_number",
+                    "admitted_at"
+                ],
+                "title": "AdmissionDetails"
+            },
+            "AdmissionEvent": {
+                "properties": {
+                    "event_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Event Id"
+                    },
+                    "occurred_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Occurred At"
+                    },
+                    "source_system": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Source System"
+                    },
+                    "facility_code": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Facility Code"
+                    },
+                    "event_type": {
+                        "type": "string",
+                        "const": "ADMISSION",
+                        "title": "Event Type"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/AdmissionData"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "event_id",
+                    "occurred_at",
+                    "source_system",
+                    "facility_code",
+                    "event_type",
+                    "data"
+                ],
+                "title": "AdmissionEvent"
+            },
+            "AdmissionReference": {
+                "properties": {
+                    "visit_number": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Visit Number"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "visit_number"
+                ],
+                "title": "AdmissionReference"
+            },
+            "DischargeData": {
+                "properties": {
+                    "patient": {
+                        "$ref": "#/components/schemas/PatientReference"
+                    },
+                    "admission": {
+                        "$ref": "#/components/schemas/DischargeDetails"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "patient",
+                    "admission"
+                ],
+                "title": "DischargeData"
+            },
+            "DischargeDetails": {
+                "properties": {
+                    "visit_number": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Visit Number"
+                    },
+                    "discharged_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Discharged At"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "visit_number",
+                    "discharged_at"
+                ],
+                "title": "DischargeDetails"
+            },
+            "DischargeEvent": {
+                "properties": {
+                    "event_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Event Id"
+                    },
+                    "occurred_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Occurred At"
+                    },
+                    "source_system": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Source System"
+                    },
+                    "facility_code": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Facility Code"
+                    },
+                    "event_type": {
+                        "type": "string",
+                        "const": "DISCHARGE",
+                        "title": "Event Type"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/DischargeData"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "event_id",
+                    "occurred_at",
+                    "source_system",
+                    "facility_code",
+                    "event_type",
+                    "data"
+                ],
+                "title": "DischargeEvent"
+            },
+            "HTTPValidationError": {
+                "properties": {
+                    "detail": {
+                        "items": {
+                            "$ref": "#/components/schemas/ValidationError"
+                        },
+                        "type": "array",
+                        "title": "Detail"
+                    }
+                },
+                "type": "object",
+                "title": "HTTPValidationError"
+            },
+            "HistoricalObservationResponse": {
+                "properties": {
+                    "visit_number": {
+                        "type": "string",
+                        "title": "Visit Number"
+                    },
+                    "start_date": {
+                        "type": "string",
+                        "format": "date",
+                        "title": "Start Date"
+                    },
+                    "end_date": {
+                        "type": "string",
+                        "format": "date",
+                        "title": "End Date"
+                    },
+                    "timezone": {
+                        "type": "string",
+                        "title": "Timezone"
+                    },
+                    "pagination": {
+                        "$ref": "#/components/schemas/ObservationPagination"
+                    },
+                    "records": {
+                        "items": {
+                            "$ref": "#/components/schemas/ObservationRecord"
+                        },
+                        "type": "array",
+                        "title": "Records"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "visit_number",
+                    "start_date",
+                    "end_date",
+                    "timezone",
+                    "pagination",
+                    "records"
+                ],
+                "title": "HistoricalObservationResponse"
+            },
+            "LocationDetails": {
+                "properties": {
+                    "department_code": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Department Code"
+                    },
+                    "department_name": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 255,
+                                "minLength": 1
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Department Name"
+                    },
+                    "room_code": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Room Code"
+                    },
+                    "room_name": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 255,
+                                "minLength": 1
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Room Name"
+                    },
+                    "bed_code": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Bed Code"
+                    },
+                    "bed_name": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 255,
+                                "minLength": 1
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Bed Name"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "department_code",
+                    "bed_code"
+                ],
+                "title": "LocationDetails"
+            },
+            "MeasurementMetadata": {
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "available",
+                            "missing",
+                            "invalid",
+                            "ambiguous"
+                        ],
+                        "title": "Status"
+                    },
+                    "unit": {
+                        "type": "string",
+                        "title": "Unit"
+                    },
+                    "measurement_source": {
+                        "type": "string",
+                        "title": "Measurement Source"
+                    },
+                    "observation_code": {
+                        "type": "string",
+                        "title": "Observation Code"
+                    },
+                    "coding_system": {
+                        "type": "string",
+                        "title": "Coding System"
+                    },
+                    "candidate_count": {
+                        "type": "integer",
+                        "minimum": 0.0,
+                        "title": "Candidate Count"
+                    },
+                    "observation_id": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Observation Id"
+                    },
+                    "observed_at": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Observed At"
+                    },
+                    "equipment_instance_id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Equipment Instance Id"
+                    },
+                    "sub_id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Sub Id"
+                    },
+                    "resolved_admission_location_id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Resolved Admission Location Id"
+                    },
+                    "abnormal_flags": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Abnormal Flags"
+                    },
+                    "result_status": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "enum": [
+                                    "F",
+                                    "R"
+                                ]
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Result Status"
+                    },
+                    "confirmed_by_user": {
+                        "anyOf": [
+                            {
+                                "type": "boolean"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Confirmed By User"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "status",
+                    "unit",
+                    "measurement_source",
+                    "observation_code",
+                    "coding_system",
+                    "candidate_count",
+                    "observation_id",
+                    "observed_at",
+                    "equipment_instance_id",
+                    "sub_id",
+                    "resolved_admission_location_id",
+                    "abnormal_flags",
+                    "result_status",
+                    "confirmed_by_user"
+                ],
+                "title": "MeasurementMetadata"
+            },
+            "ObservationLocation": {
+                "properties": {
+                    "admission_location_id": {
+                        "type": "string",
+                        "title": "Admission Location Id"
+                    },
+                    "facility_code": {
+                        "type": "string",
+                        "title": "Facility Code"
+                    },
+                    "department_code": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Department Code"
+                    },
+                    "department_name": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Department Name"
+                    },
+                    "room_code": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Room Code"
+                    },
+                    "room_name": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Room Name"
+                    },
+                    "bed_code": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Bed Code"
+                    },
+                    "bed_name": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Bed Name"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "admission_location_id",
+                    "facility_code",
+                    "department_code",
+                    "department_name",
+                    "room_code",
+                    "room_name",
+                    "bed_code",
+                    "bed_name"
+                ],
+                "title": "ObservationLocation"
+            },
+            "ObservationPagination": {
+                "properties": {
+                    "limit": {
+                        "type": "integer",
+                        "maximum": 500.0,
+                        "minimum": 1.0,
+                        "title": "Limit"
+                    },
+                    "offset": {
+                        "type": "integer",
+                        "maximum": 100000.0,
+                        "minimum": 0.0,
+                        "title": "Offset"
+                    },
+                    "returned": {
+                        "type": "integer",
+                        "maximum": 500.0,
+                        "minimum": 0.0,
+                        "title": "Returned"
+                    },
+                    "has_more": {
+                        "type": "boolean",
+                        "title": "Has More"
+                    },
+                    "next_offset": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Next Offset"
+                    },
+                    "offset_limit_reached": {
+                        "type": "boolean",
+                        "title": "Offset Limit Reached"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "limit",
+                    "offset",
+                    "returned",
+                    "has_more",
+                    "next_offset",
+                    "offset_limit_reached"
+                ],
+                "title": "ObservationPagination"
+            },
+            "ObservationRecord": {
+                "properties": {
+                    "observation_group_id": {
+                        "type": "string",
+                        "title": "Observation Group Id"
+                    },
+                    "visit_number": {
+                        "type": "string",
+                        "title": "Visit Number"
+                    },
+                    "observed_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Observed At"
+                    },
+                    "received_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Received At"
+                    },
+                    "record_status": {
+                        "type": "string",
+                        "enum": [
+                            "complete",
+                            "partial",
+                            "unavailable"
+                        ],
+                        "title": "Record Status"
+                    },
+                    "location": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/ObservationLocation"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "location_status": {
+                        "type": "string",
+                        "enum": [
+                            "resolved",
+                            "unresolved"
+                        ],
+                        "title": "Location Status"
+                    },
+                    "vital_signs": {
+                        "$ref": "#/components/schemas/VitalSigns"
+                    },
+                    "units": {
+                        "$ref": "#/components/schemas/VitalSignUnits"
+                    },
+                    "measurements": {
+                        "$ref": "#/components/schemas/VitalSignMeasurements"
+                    },
+                    "summary": {
+                        "$ref": "#/components/schemas/ObservationSummary"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "observation_group_id",
+                    "visit_number",
+                    "observed_at",
+                    "received_at",
+                    "record_status",
+                    "location",
+                    "location_status",
+                    "vital_signs",
+                    "units",
+                    "measurements",
+                    "summary"
+                ],
+                "title": "ObservationRecord"
+            },
+            "ObservationSummary": {
+                "properties": {
+                    "supported_parameters": {
+                        "type": "integer",
+                        "const": 8,
+                        "title": "Supported Parameters"
+                    },
+                    "available": {
+                        "type": "integer",
+                        "maximum": 8.0,
+                        "minimum": 0.0,
+                        "title": "Available"
+                    },
+                    "missing": {
+                        "type": "integer",
+                        "maximum": 8.0,
+                        "minimum": 0.0,
+                        "title": "Missing"
+                    },
+                    "invalid": {
+                        "type": "integer",
+                        "maximum": 8.0,
+                        "minimum": 0.0,
+                        "title": "Invalid"
+                    },
+                    "ambiguous": {
+                        "type": "integer",
+                        "maximum": 8.0,
+                        "minimum": 0.0,
+                        "title": "Ambiguous"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "supported_parameters",
+                    "available",
+                    "missing",
+                    "invalid",
+                    "ambiguous"
+                ],
+                "title": "ObservationSummary"
+            },
+            "PatientDemographics": {
+                "properties": {
+                    "mrn": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Mrn"
+                    },
+                    "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Name"
+                    },
+                    "dob": {
+                        "type": "string",
+                        "format": "date",
+                        "title": "Dob"
+                    },
+                    "sex": {
+                        "type": "string",
+                        "enum": [
+                            "M",
+                            "F",
+                            "O",
+                            "U"
+                        ],
+                        "title": "Sex"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "mrn",
+                    "name",
+                    "dob",
+                    "sex"
+                ],
+                "title": "PatientDemographics"
+            },
+            "PatientReference": {
+                "properties": {
+                    "mrn": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Mrn"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "mrn"
+                ],
+                "title": "PatientReference"
+            },
+            "PatientUpdate": {
+                "properties": {
+                    "mrn": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Mrn"
+                    },
+                    "name": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Name"
+                    },
+                    "dob": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Dob"
+                    },
+                    "sex": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "enum": [
+                                    "M",
+                                    "F",
+                                    "O",
+                                    "U"
+                                ]
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Sex"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "mrn"
+                ],
+                "title": "PatientUpdate"
+            },
+            "PatientUpdateData": {
+                "properties": {
+                    "patient": {
+                        "$ref": "#/components/schemas/PatientUpdate"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "patient"
+                ],
+                "title": "PatientUpdateData"
+            },
+            "PatientUpdateEvent": {
+                "properties": {
+                    "event_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Event Id"
+                    },
+                    "occurred_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Occurred At"
+                    },
+                    "source_system": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Source System"
+                    },
+                    "facility_code": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Facility Code"
+                    },
+                    "event_type": {
+                        "type": "string",
+                        "const": "PATIENT_UPDATE",
+                        "title": "Event Type"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/PatientUpdateData"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "event_id",
+                    "occurred_at",
+                    "source_system",
+                    "facility_code",
+                    "event_type",
+                    "data"
+                ],
+                "title": "PatientUpdateEvent"
+            },
+            "TransferData": {
+                "properties": {
+                    "patient": {
+                        "$ref": "#/components/schemas/PatientReference"
+                    },
+                    "admission": {
+                        "$ref": "#/components/schemas/AdmissionReference"
+                    },
+                    "location": {
+                        "$ref": "#/components/schemas/LocationDetails"
+                    },
+                    "effective_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Effective At"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "patient",
+                    "admission",
+                    "location",
+                    "effective_at"
+                ],
+                "title": "TransferData"
+            },
+            "TransferEvent": {
+                "properties": {
+                    "event_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Event Id"
+                    },
+                    "occurred_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Occurred At"
+                    },
+                    "source_system": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Source System"
+                    },
+                    "facility_code": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Facility Code"
+                    },
+                    "event_type": {
+                        "type": "string",
+                        "const": "TRANSFER",
+                        "title": "Event Type"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/TransferData"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "event_id",
+                    "occurred_at",
+                    "source_system",
+                    "facility_code",
+                    "event_type",
+                    "data"
+                ],
+                "title": "TransferEvent"
+            },
+            "ValidationError": {
+                "properties": {
+                    "loc": {
+                        "items": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        "type": "array",
+                        "title": "Location"
+                    },
+                    "msg": {
+                        "type": "string",
+                        "title": "Message"
+                    },
+                    "type": {
+                        "type": "string",
+                        "title": "Error Type"
+                    },
+                    "input": {
+                        "title": "Input"
+                    },
+                    "ctx": {
+                        "type": "object",
+                        "title": "Context"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "loc",
+                    "msg",
+                    "type"
+                ],
+                "title": "ValidationError"
+            },
+            "VitalSignMeasurements": {
+                "properties": {
+                    "heart_rate": {
+                        "$ref": "#/components/schemas/MeasurementMetadata"
+                    },
+                    "spo2": {
+                        "$ref": "#/components/schemas/MeasurementMetadata"
+                    },
+                    "respiratory_rate": {
+                        "$ref": "#/components/schemas/MeasurementMetadata"
+                    },
+                    "systolic_bp": {
+                        "$ref": "#/components/schemas/MeasurementMetadata"
+                    },
+                    "diastolic_bp": {
+                        "$ref": "#/components/schemas/MeasurementMetadata"
+                    },
+                    "mean_arterial_pressure": {
+                        "$ref": "#/components/schemas/MeasurementMetadata"
+                    },
+                    "temperature": {
+                        "$ref": "#/components/schemas/MeasurementMetadata"
+                    },
+                    "cvp": {
+                        "$ref": "#/components/schemas/MeasurementMetadata"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "heart_rate",
+                    "spo2",
+                    "respiratory_rate",
+                    "systolic_bp",
+                    "diastolic_bp",
+                    "mean_arterial_pressure",
+                    "temperature",
+                    "cvp"
+                ],
+                "title": "VitalSignMeasurements"
+            },
+            "VitalSignUnits": {
+                "properties": {
+                    "heart_rate": {
+                        "type": "string",
+                        "const": "bpm",
+                        "title": "Heart Rate"
+                    },
+                    "spo2": {
+                        "type": "string",
+                        "const": "%",
+                        "title": "Spo2"
+                    },
+                    "respiratory_rate": {
+                        "type": "string",
+                        "const": "breaths/min",
+                        "title": "Respiratory Rate"
+                    },
+                    "systolic_bp": {
+                        "type": "string",
+                        "const": "mmHg",
+                        "title": "Systolic Bp"
+                    },
+                    "diastolic_bp": {
+                        "type": "string",
+                        "const": "mmHg",
+                        "title": "Diastolic Bp"
+                    },
+                    "mean_arterial_pressure": {
+                        "type": "string",
+                        "const": "mmHg",
+                        "title": "Mean Arterial Pressure"
+                    },
+                    "temperature": {
+                        "type": "string",
+                        "const": "Cel",
+                        "title": "Temperature"
+                    },
+                    "cvp": {
+                        "type": "string",
+                        "const": "mmHg",
+                        "title": "Cvp"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "heart_rate",
+                    "spo2",
+                    "respiratory_rate",
+                    "systolic_bp",
+                    "diastolic_bp",
+                    "mean_arterial_pressure",
+                    "temperature",
+                    "cvp"
+                ],
+                "title": "VitalSignUnits"
+            },
+            "VitalSigns": {
+                "properties": {
+                    "heart_rate": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Heart Rate"
+                    },
+                    "spo2": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Spo2"
+                    },
+                    "respiratory_rate": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Respiratory Rate"
+                    },
+                    "systolic_bp": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Systolic Bp"
+                    },
+                    "diastolic_bp": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Diastolic Bp"
+                    },
+                    "mean_arterial_pressure": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Mean Arterial Pressure"
+                    },
+                    "temperature": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Temperature"
+                    },
+                    "cvp": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Cvp"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "heart_rate",
+                    "spo2",
+                    "respiratory_rate",
+                    "systolic_bp",
+                    "diastolic_bp",
+                    "mean_arterial_pressure",
+                    "temperature",
+                    "cvp"
+                ],
+                "title": "VitalSigns"
+            }
+        },
+        "securitySchemes": {
+            "APIKeyHeader": {
+                "type": "apiKey",
+                "in": "header",
+                "name": "X-API-Key"
+            }
+        }
+    }
+}

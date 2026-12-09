@@ -3,6 +3,7 @@ import asyncio
 import re
 
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 
 
 # ---------------------------------------------------------
@@ -47,6 +48,15 @@ def build_oru_message(
     dob="20000520",
     profile="basic",
     result_status="F",
+    sender_application="Mindray",
+    sender_facility="HOSPITAL01",
+    receiving_facility="HOSPITAL01",
+    assigning_authority="HOSPITAL01",
+    identifier_type="PI",
+    facility_code="HOSPITAL01",
+    department_code="ICU",
+    room_code="ICU01",
+    measurement_values=None,
 ):
 
     # Restrict command-line identifiers to simple
@@ -57,6 +67,14 @@ def build_oru_message(
         bed,
         mrn,
         visit_number,
+        sender_application,
+        sender_facility,
+        receiving_facility,
+        assigning_authority,
+        identifier_type,
+        facility_code,
+        department_code,
+        room_code,
     ):
 
         if not re.fullmatch(
@@ -90,10 +108,10 @@ def build_oru_message(
     msh = "|".join([
         "MSH",
         "^~\\&",
-        "Mindray",
-        "HOSPITAL01",
+        sender_application,
+        sender_facility,
         "CIS",
-        "HOSPITAL01",
+        receiving_facility,
         message_time,
         "",
         "ORU^R01^ORU_R01",
@@ -110,7 +128,10 @@ def build_oru_message(
         "PID",
         {
             1: "1",
-            3: f"{mrn}^^^HOSPITAL01^PI",
+            3: (
+                f"{mrn}^^^{assigning_authority}"
+                f"^{identifier_type}"
+            ),
             5: patient_name,
             7: dob,
             8: "M",
@@ -126,7 +147,10 @@ def build_oru_message(
         {
             1: "1",
             2: "I",
-            3: f"ICU^ICU01^{bed}^HOSPITAL01",
+            3: (
+                f"{department_code}^{room_code}"
+                f"^{bed}^{facility_code}"
+            ),
             19: visit_number,
         },
     )
@@ -223,9 +247,32 @@ def build_oru_message(
             "Unsupported synthetic result status"
         )
 
+    overrides = validate_synthetic_measurement_values(
+        measurement_values
+    )
+
+    available_codes = {
+        code.split("^", 1)[0]
+        for _, code, _, _ in observations
+    }
+
+    if not set(overrides).issubset(available_codes):
+
+        raise ValueError(
+            "Measurement override is not available "
+            "in the selected profile"
+        )
+
     obx_segments = []
 
     for set_id, code, value, unit in observations:
+
+        observation_code = code.split("^", 1)[0]
+
+        value = overrides.get(
+            observation_code,
+            value,
+        )
 
         segment = build_segment(
             "OBX",
@@ -252,6 +299,81 @@ def build_oru_message(
 
     return "\r".join(segments) + "\r"
 
+SYNTHETIC_PARAMETER_CODES = {
+    "heart_rate": "147842",
+    "spo2": "150456",
+    "respiratory_rate": "151562",
+    "systolic_bp": "150021",
+    "diastolic_bp": "150022",
+    "mean_arterial_pressure": "150023",
+    "temperature": "150344",
+    "cvp": "150087",
+}
+
+
+def validate_synthetic_measurement_values(values):
+
+    if values is None:
+
+        return {}
+
+    if not isinstance(values, dict):
+
+        raise ValueError(
+            "Measurement overrides must be a dictionary"
+        )
+
+    normalized = {}
+
+    for field, value in values.items():
+
+        if field not in SYNTHETIC_PARAMETER_CODES:
+
+            raise ValueError(
+                "Unsupported synthetic measurement field"
+            )
+
+        if isinstance(value, bool):
+
+            raise ValueError(
+                "Invalid synthetic measurement value"
+            )
+
+        raw_value = str(value)
+
+        if (
+            len(raw_value) > 32
+            or not re.fullmatch(
+                r"-?[0-9]+(?:\.[0-9]+)?",
+                raw_value,
+            )
+        ):
+
+            raise ValueError(
+                "Invalid synthetic measurement value"
+            )
+
+        try:
+
+            numeric = Decimal(raw_value)
+
+        except InvalidOperation as exc:
+
+            raise ValueError(
+                "Invalid synthetic measurement value"
+            ) from exc
+
+        if not numeric.is_finite():
+
+            raise ValueError(
+                "Invalid synthetic measurement value"
+            )
+
+        normalized[
+            SYNTHETIC_PARAMETER_CODES[field]
+        ] = raw_value
+
+    return normalized
 
 # ---------------------------------------------------------
 # Receive MLLP acknowledgement
@@ -397,7 +519,64 @@ def main():
         default="F",
     )
 
+    parser.add_argument(
+        "--sender-application",
+        default="Mindray",
+    )
+
+    parser.add_argument(
+        "--sender-facility",
+        default="HOSPITAL01",
+    )
+
+    parser.add_argument(
+        "--receiving-facility",
+        default="HOSPITAL01",
+    )
+
+    parser.add_argument(
+        "--assigning-authority",
+        default="HOSPITAL01",
+    )
+
+    parser.add_argument(
+        "--identifier-type",
+        default="PI",
+    )
+
+    parser.add_argument(
+        "--facility-code",
+        default="HOSPITAL01",
+    )
+
+    parser.add_argument(
+        "--department-code",
+        default="ICU",
+    )
+
+    parser.add_argument(
+        "--room-code",
+        default="ICU01",
+    )
+
+    for field in SYNTHETIC_PARAMETER_CODES:
+
+        parser.add_argument(
+            "--" + field.replace("_", "-"),
+            dest=field,
+            default=None,
+        )
+
     args = parser.parse_args()
+
+    measurement_values = {
+
+        field: getattr(args, field)
+
+        for field in SYNTHETIC_PARAMETER_CODES
+
+        if getattr(args, field) is not None
+    }
 
     payload = build_oru_message(
         control_id=args.id,
@@ -409,6 +588,15 @@ def main():
         dob=args.dob,
         profile=args.profile,
         result_status=args.result_status,
+        sender_application=args.sender_application,
+        sender_facility=args.sender_facility,
+        receiving_facility=args.receiving_facility,
+        assigning_authority=args.assigning_authority,
+        identifier_type=args.identifier_type,
+        facility_code=args.facility_code,
+        department_code=args.department_code,
+        room_code=args.room_code,
+        measurement_values=measurement_values,
     )
 
     print("\nOutgoing synthetic ORU:")
