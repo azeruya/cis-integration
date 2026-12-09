@@ -2,14 +2,9 @@ from app.mapping.observation_mapper import (
     OBSERVATION_DEFINITIONS,
 )
 
-
-# =========================================================
-# Supported ORU message types
-# =========================================================
-
-SUPPORTED_ORU_TYPES = (
-    "ORU^R01",
-    "ORU^R01^ORU_R01",
+from app.integration.obr_classifier import (
+    PARAMETER_SERVICE_IDENTIFIERS,
+    SUPPORTED_RESULT_MESSAGE_TYPES,
 )
 
 
@@ -166,6 +161,18 @@ async def _find_observation_groups(
         for definition in OBSERVATION_DEFINITIONS
     ]
 
+    service_identifiers = [
+        identifier
+        for identifier, coding_system
+        in PARAMETER_SERVICE_IDENTIFIERS
+    ]
+
+    service_coding_systems = [
+        coding_system
+        for identifier, coding_system
+        in PARAMETER_SERVICE_IDENTIFIERS
+    ]
+
     rows = await connection.fetch(
         f"""
         WITH selected_groups AS (
@@ -219,6 +226,28 @@ async def _find_observation_groups(
               AND im.sending_application = $5
 
               AND im.sending_facility = $6
+
+              -- Only recognized clinical parameter blocks
+              -- are eligible for basic observation retrieval.
+
+              AND EXISTS (
+
+                  SELECT 1
+
+                  FROM unnest(
+                      $13::text[],
+                      $14::text[]
+                  ) AS allowed_service(
+                      service_identifier,
+                      coding_system
+                  )
+
+                  WHERE allowed_service.service_identifier =
+                      og.observation_code
+
+                  AND allowed_service.coding_system =
+                      og.coding_system
+              )
 
               AND og.match_status = 'matched'
 
@@ -456,7 +485,7 @@ async def _find_observation_groups(
         source_system,
         facility_code,
         visit_number,
-        list(SUPPORTED_ORU_TYPES),
+        list(SUPPORTED_RESULT_MESSAGE_TYPES),
         sender_application,
         sender_facility,
         coding_systems,
@@ -465,6 +494,8 @@ async def _find_observation_groups(
         end_at_exclusive,
         limit,
         offset,
+        service_identifiers,
+        service_coding_systems,
     )
 
     if not rows:

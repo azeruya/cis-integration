@@ -292,3 +292,66 @@ def test_multi_obr_groups_keep_observations_and_equipment_separate():
     # Compatibility aliases still point to the first group.
     assert parsed["observation_group"] == groups[0]["observation_group"]
     assert parsed["observations"] == groups[0]["observations"]
+
+
+def test_multi_obr_block_classification():
+
+    message = "\r".join([
+        "MSH|^~\\&|Mindray|HOSPITAL01|CIS|HOSPITAL01|20261209090000+0700||ORU^R01^ORU_R01|CLASS001|T|2.6",
+        "PID|||TEST001^^^HOSPITAL01^PI||Synthetic^Patient",
+        "PV1||I|ICU^ROOM01^BED01",
+
+        "OBR|1|||182777000^monitoring of patient^SCT|||20261209090000+0700",
+        "OBX|1|NM|147842^MDC_ECG_HEART_RATE^MDC|1.1.1.1|80|264864^MDC_DIM_BEAT_PER_MIN^MDC|||||R",
+
+        "OBR|2|||463890002^multiple physiological parameter spot-check analysis system^SCT|||20261209090000+0700",
+        "OBX|1|NM|147842^MDC_ECG_HEART_RATE^MDC|1.1.1.1|85|264864^MDC_DIM_BEAT_PER_MIN^MDC|||||R",
+
+        "OBR|3|||100001^CONTINUOUS WAVEFORM^99MNDRY|||20261209090000+0700",
+        "OBX|1|NA|131329^MDC_ECG_LEAD_I^MDC|1.1.1.1|120^125^130",
+
+        "OBR|4|||BOUNDED WAVEFORM|||20261209090000+0700",
+        "OBX|1|NA|131329^MDC_ECG_LEAD_I^MDC|1.1.1.1|120^125^130",
+
+        "OBR|5|||196616^ALERT^MDC|||20261209090000+0700",
+        "OBX|1|ST|TEST^Synthetic alarm^99MNDRY|1.1.1.1|TEST",
+
+        "OBR|6|||100000^PUMP EVENT^99MNDRY|||20261209090000+0700",
+        "OBX|1|ST|TEST^Synthetic pump event^99MNDRY|1.1.1.1|TEST",
+
+        "OBR|7|||UNKNOWN^Unknown service^MDC|||20261209090000+0700",
+        "OBX|1|NM|147842^MDC_ECG_HEART_RATE^MDC|1.1.1.1|150",
+    ]) + "\r"
+
+    parsed = parse_hl7_message(message)
+
+    assert parsed is not None
+
+    groups = parsed["observation_groups"]
+
+    assert len(groups) == 7
+
+    actual_types = [
+        group["observation_group"]["block_type"]
+        for group in groups
+    ]
+
+    assert actual_types == [
+        "continuous_parameters",
+        "spot_parameters",
+        "continuous_waveform",
+        "bounded_waveform",
+        "alert",
+        "pump_event",
+        "unknown",
+    ]
+
+    assert [
+        group["group_index"]
+        for group in groups
+    ] == list(range(1, 8))
+
+    assert all(
+        len(group["observations"]) == 1
+        for group in groups
+    )

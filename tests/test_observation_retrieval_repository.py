@@ -25,6 +25,11 @@ from tests.test_adt_service import (
     process_event,
 )
 
+from app.repositories.observation_repository import (
+    find_retrieval_admission,
+    find_latest_observation_group,
+    find_historical_observation_groups,
+)
 
 SENDER_APPLICATION = "Mindray"
 SENDER_FACILITY = "SYNTHETIC-GATEWAY"
@@ -95,6 +100,9 @@ async def seed_observation_group(
     result_status="F",
     value=Decimal("80"),
     observation_time_override=None,
+    service_identifier="182777000",
+    service_text="monitoring of patient",
+    service_coding_system="SCT",
 ):
 
     if observed_at is None:
@@ -167,6 +175,7 @@ async def seed_observation_group(
         if resolve_admission else None
     )
 
+    
     group_id = await connection.fetchval(
         """
         INSERT INTO observation_groups (
@@ -178,12 +187,16 @@ async def seed_observation_group(
             resolved_admission_location_id,
             match_status,
             match_method,
-            match_conflict
+            match_conflict,
+            observation_code,
+            observation_text,
+            coding_system
         )
 
         VALUES (
             $1, 1, $2, $3, $4,
-            $5, $6, $7, $8
+            $5, $6, $7, $8,
+            $9, $10, $11
         )
 
         RETURNING observation_group_id;
@@ -196,7 +209,11 @@ async def seed_observation_group(
         match_status,
         match_method,
         match_conflict,
+        service_identifier,
+        service_text,
+        service_coding_system,
     )
+
 
     measurement_time = (
         observation_time_override
@@ -820,5 +837,304 @@ def test_discharge_boundary_rechecked(
         assert (
             retrieved is not None
         ) == expected_eligible
+
+    db_test(scenario)
+
+
+# =========================================================
+# OBR block classification and retrieval eligibility
+# =========================================================
+
+@pytest.mark.parametrize(
+    "identifier,coding_system",
+    [
+        ("100001", "99MNDRY"),
+        ("BOUNDED WAVEFORM", None),
+        ("196616", "MDC"),
+        ("100000", "99MNDRY"),
+        ("UNKNOWN", "MDC"),
+        ("182777000", "MDC"),
+        ("182777000", None),
+        (None, None),
+    ],
+)
+def test_non_parameter_blocks_are_excluded(
+    event_payload,
+    identifier,
+    coding_system,
+):
+
+    async def scenario(connection):
+
+        event, result = (
+            await create_test_admission(
+                connection,
+                event_payload,
+            )
+        )
+
+        start = event.data.admission.admitted_at
+
+        eligible = await seed_observation_group(
+            connection,
+            event,
+            result,
+            observed_at=start + timedelta(hours=1),
+            value=Decimal("80"),
+        )
+
+        await seed_observation_group(
+            connection,
+            event,
+            result,
+            observed_at=start + timedelta(hours=2),
+            service_identifier=identifier,
+            service_text=None,
+            service_coding_system=coding_system,
+            value=Decimal("150"),
+        )
+
+        retrieved = await retrieve_latest(
+            connection,
+            event,
+        )
+
+        assert retrieved is not None
+
+        assert retrieved["observation_group_id"] == (
+            eligible["group_id"]
+        )
+
+        assert retrieved["observations"][0][
+            "value_numeric"
+        ] == Decimal("80")
+
+    db_test(scenario)
+
+
+def test_spot_parameter_block_is_eligible(
+    event_payload,
+):
+
+    async def scenario(connection):
+
+        event, result = (
+            await create_test_admission(
+                connection,
+                event_payload,
+            )
+        )
+
+        seeded = await seed_observation_group(
+            connection,
+            event,
+            result,
+            service_identifier="463890002",
+            service_text=(
+                "multiple physiological parameter "
+                "spot-check analysis system"
+            ),
+            service_coding_system="SCT",
+            value=Decimal("85"),
+        )
+
+        retrieved = await retrieve_latest(
+            connection,
+            event,
+        )
+
+        assert retrieved is not None
+
+        assert retrieved["observation_group_id"] == (
+            seeded["group_id"]
+        )
+
+    db_test(scenario)
+
+
+def test_only_unknown_blocks_returns_none(
+    event_payload,
+):
+
+    async def scenario(connection):
+
+        event, result = (
+            await create_test_admission(
+                connection,
+                event_payload,
+            )
+        )
+
+        await seed_observation_group(
+            connection,
+            event,
+            result,
+            service_identifier=None,
+            service_text=None,
+            service_coding_system=None,
+        )
+
+        retrieved = await retrieve_latest(
+            connection,
+            event,
+        )
+
+        assert retrieved is None
+
+    db_test(scenario)
+
+
+def test_historical_retrieval_excludes_non_parameter_blocks(
+    event_payload,
+):
+
+    async def scenario(connection):
+
+        event, result = await create_test_admission(
+            connection,
+            event_payload,
+        )
+
+        start = event.data.admission.admitted_at
+
+        # 1. Valid continuous parameter block
+        continuous = await seed_observation_group(
+            connection,
+            event,
+            result,
+            observed_at=start + timedelta(hours=1),
+            value=Decimal("80"),
+        )
+
+        # 2. Non-parameter blocks containing a known HR code
+        excluded_services = [
+            ("100001", "99MNDRY"),
+            ("BOUNDED WAVEFORM", None),
+            ("196616", "MDC"),
+            ("100000", "99MNDRY"),
+            ("UNKNOWN", "MDC"),
+            ("182777000", "MDC"),
+            (None, None),
+        ]
+
+        for index, (
+            identifier,
+            coding_system,
+        ) in enumerate(excluded_services):
+
+            await seed_observation_group(
+                connection,
+                event,
+                result,
+                observed_at=(
+                    start
+                    + timedelta(
+                        hours=2,
+                        minutes=index,
+                    )
+                ),
+                service_identifier=identifier,
+                service_text=None,
+                service_coding_system=coding_system,
+                value=Decimal("150"),
+            )
+
+        # 3. Valid spot parameter block
+        spot = await seed_observation_group(
+            connection,
+            event,
+            result,
+            observed_at=start + timedelta(hours=3),
+            service_identifier="463890002",
+            service_text=(
+                "multiple physiological parameter "
+                "spot-check analysis system"
+            ),
+            service_coding_system="SCT",
+            value=Decimal("85"),
+        )
+
+        # 4. Retrieve historical observations
+        arguments = {
+            "source_system": event.source_system,
+            "facility_code": event.facility_code,
+            "visit_number": (
+                event.data.admission.visit_number
+            ),
+            "sender_application": SENDER_APPLICATION,
+            "sender_facility": SENDER_FACILITY,
+            "start_at": start,
+            "end_at_exclusive": (
+                start + timedelta(hours=4)
+            ),
+        }
+
+        groups = await find_historical_observation_groups(
+            connection,
+            **arguments,
+            limit=100,
+            offset=0,
+        )
+
+        # Only continuous and spot parameter blocks
+        # should be returned.
+
+        assert len(groups) == 2
+
+        assert [
+            group["observation_group_id"]
+            for group in groups
+        ] == [
+            continuous["group_id"],
+            spot["group_id"],
+        ]
+
+        assert [
+            group["observations"][0]["value_numeric"]
+            for group in groups
+        ] == [
+            Decimal("80"),
+            Decimal("85"),
+        ]
+
+        # 5. Verify filtering occurs before pagination
+        first_page = (
+            await find_historical_observation_groups(
+                connection,
+                **arguments,
+                limit=1,
+                offset=0,
+            )
+        )
+
+        second_page = (
+            await find_historical_observation_groups(
+                connection,
+                **arguments,
+                limit=1,
+                offset=1,
+            )
+        )
+
+        third_page = (
+            await find_historical_observation_groups(
+                connection,
+                **arguments,
+                limit=1,
+                offset=2,
+            )
+        )
+
+        assert len(first_page) == 1
+        assert len(second_page) == 1
+        assert third_page == []
+
+        assert first_page[0]["observation_group_id"] == (
+            continuous["group_id"]
+        )
+
+        assert second_page[0]["observation_group_id"] == (
+            spot["group_id"]
+        )
 
     db_test(scenario)

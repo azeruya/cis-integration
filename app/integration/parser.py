@@ -1,3 +1,6 @@
+from app.integration.obr_classifier import (
+    classify_obr_block,
+)
 
 from hl7apy.parser import parse_message
 
@@ -386,6 +389,15 @@ def parse_hl7_message(raw_message):
                     ],
                     delimiters
                 )
+            )
+
+            service_identifier = observation_group[
+                "universal_service_identifier_components"
+            ]
+
+            observation_group["block_type"] = classify_obr_block(
+                service_identifier.get("identifier"),
+                service_identifier.get("coding_system"),
             )
 
             current_group = {

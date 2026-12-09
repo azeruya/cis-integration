@@ -1,6 +1,13 @@
+
 import logging
 
-from app.integration.handlers.oru_handler import handle_oru
+from app.integration.handlers.oru_handler import (
+    handle_oru,
+)
+
+from app.integration.obr_classifier import (
+    SUPPORTED_RESULT_MESSAGE_TYPES,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -9,8 +16,10 @@ async def route_message(parsed_data, raw_message):
     """
     Route incoming HL7 messages to supported handlers.
 
-    This listener receives ORU messages from Mindray.
-    SIMRS ADT events are received through the separate HTTP API.
+    Currently, only ORU R01 result messages are supported.
+
+    Alert and pump-event messages require dedicated
+    handlers and acknowledgement behavior.
     """
 
     if parsed_data is None:
@@ -19,8 +28,12 @@ async def route_message(parsed_data, raw_message):
 
     message_type = parsed_data["metadata"]["message_type"]
 
-    if message_type.startswith("ORU"):
-        return await handle_oru(parsed_data, raw_message)
+    if message_type in SUPPORTED_RESULT_MESSAGE_TYPES:
+
+        return await handle_oru(
+            parsed_data,
+            raw_message,
+        )
 
     logger.warning(
         "Unsupported inbound HL7 message type: %s",
