@@ -10,9 +10,8 @@ class FramingError(Exception):
     """
     Raised only for an abnormal condition the caller should treat as fatal
     for the connection (e.g. a flooded buffer). A single malformed
-    terminator is NOT fatal -- see extract_messages below -- so callers
-    can tell the two apart and keep the connection open for the common
-    case of one glitched frame.
+    terminator is NOT fatal so callers can tell the two apart and keep
+    the connection open for the common case of one glitched frame.
     """
 
 

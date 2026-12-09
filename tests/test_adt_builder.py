@@ -1,3 +1,6 @@
+from app.outbound.adt_validator import (
+    validate_adt_message,
+)
 
 from copy import deepcopy
 from datetime import datetime
@@ -570,3 +573,41 @@ def test_builders_do_not_modify_mapped_data(
     build_pv1(mapped_admission)
 
     assert mapped_admission == original
+
+
+def build_validated_message_from_outbox(
+    outbox_record,
+    message_timestamp=None,
+    sending_application="CIS",
+    processing_id="T",
+):
+
+    """
+    Generate and validate an outbound HL7 payload.
+
+    Does not persist or transmit the message.
+    """
+
+    payload = build_message_from_outbox(
+        outbox_record,
+        message_timestamp=message_timestamp,
+        sending_application=sending_application,
+        processing_id=processing_id,
+    )
+
+    validation = validate_adt_message(
+        payload=payload,
+        snapshot=outbox_record["event_snapshot"],
+        expected_control_id=(
+            outbox_record["message_control_id"]
+        ),
+        expected_sending_application=(
+            sending_application
+        ),
+        expected_processing_id=processing_id,
+    )
+
+    return {
+        "payload": payload,
+        "validation": validation,
+    }
