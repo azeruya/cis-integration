@@ -195,3 +195,36 @@
 2026-12-08 11:50:24,021 INFO app.integration.listener: Client ('127.0.0.1', 56849) disconnected
 2026-12-08 11:50:24,021 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 56849)
 2026-12-08 12:25:23,918 INFO root: Database connection pool closed
+2026-12-09 22:35:12,507 INFO root: Database connection pool initialized
+2026-12-09 22:35:12,508 INFO root: Starting CIS application
+2026-12-09 22:35:12,508 INFO app.integration.listener: HL7 listener running on 127.0.0.1:2575
+2026-12-09 22:35:51,374 INFO app.integration.listener: Connected to client: ('127.0.0.1', 62997)
+2026-12-09 22:35:51,438 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id STRICT-ORU-1F8EAE70E2BE-01) for patient STRICT-MRN-1F8EAE70E2BE^^^HOSPITAL01^PI
+2026-12-09 22:35:51,475 INFO app.integration.handlers.oru_handler: Processed ORU message STRICT-ORU-1F8EAE70E2BE-01 for patient STRICT-MRN-1F8EAE70E2BE^^^HOSPITAL01^PI: 1 OBR group(s), 8 observation(s)
+2026-12-09 22:35:51,475 INFO app.integration.listener: Sent AA ACK for message STRICT-ORU-1F8EAE70E2BE-01
+2026-12-09 22:35:51,475 INFO app.integration.listener: Client ('127.0.0.1', 62997) disconnected
+2026-12-09 22:35:51,475 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 62997)
+2026-12-09 22:35:51,483 INFO app.integration.listener: Connected to client: ('127.0.0.1', 62999)
+2026-12-09 22:35:51,509 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id STRICT-ORU-1F8EAE70E2BE-02) for patient STRICT-MRN-1F8EAE70E2BE^^^HOSPITAL01^PI
+2026-12-09 22:35:51,518 INFO app.integration.handlers.oru_handler: Processed ORU message STRICT-ORU-1F8EAE70E2BE-02 for patient STRICT-MRN-1F8EAE70E2BE^^^HOSPITAL01^PI: 1 OBR group(s), 3 observation(s)
+2026-12-09 22:35:51,518 INFO app.integration.listener: Sent AA ACK for message STRICT-ORU-1F8EAE70E2BE-02
+2026-12-09 22:35:51,519 INFO app.integration.listener: Client ('127.0.0.1', 62999) disconnected
+2026-12-09 22:35:51,519 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 62999)
+2026-12-09 22:35:51,528 INFO app.integration.listener: Connected to client: ('127.0.0.1', 63001)
+2026-12-09 22:35:51,567 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id STRICT-ORU-1F8EAE70E2BE-03) for patient STRICT-MRN-1F8EAE70E2BE^^^HOSPITAL01^PI
+2026-12-09 22:35:51,584 INFO app.integration.handlers.oru_handler: Processed ORU message STRICT-ORU-1F8EAE70E2BE-03 for patient STRICT-MRN-1F8EAE70E2BE^^^HOSPITAL01^PI: 1 OBR group(s), 8 observation(s)
+2026-12-09 22:35:51,584 INFO app.integration.listener: Sent AA ACK for message STRICT-ORU-1F8EAE70E2BE-03
+2026-12-09 22:35:51,585 INFO app.integration.listener: Client ('127.0.0.1', 63001) disconnected
+2026-12-09 22:35:51,585 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 63001)
+2026-12-09 22:35:51,592 INFO app.integration.listener: Connected to client: ('127.0.0.1', 63003)
+2026-12-09 22:35:51,636 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id STRICT-ORU-1F8EAE70E2BE-04) for patient STRICT-MRN-1F8EAE70E2BE^^^HOSPITAL01^PI
+2026-12-09 22:35:51,654 INFO app.integration.handlers.oru_handler: Processed ORU message STRICT-ORU-1F8EAE70E2BE-04 for patient STRICT-MRN-1F8EAE70E2BE^^^HOSPITAL01^PI: 1 OBR group(s), 8 observation(s)
+2026-12-09 22:35:51,654 INFO app.integration.listener: Sent AA ACK for message STRICT-ORU-1F8EAE70E2BE-04
+2026-12-09 22:35:51,654 INFO app.integration.listener: Client ('127.0.0.1', 63003) disconnected
+2026-12-09 22:35:51,654 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 63003)
+2026-12-09 22:35:51,662 INFO app.integration.listener: Connected to client: ('127.0.0.1', 63006)
+2026-12-09 22:35:51,706 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id STRICT-ORU-1F8EAE70E2BE-04) for patient STRICT-MRN-1F8EAE70E2BE^^^HOSPITAL01^PI
+2026-12-09 22:35:51,708 INFO app.integration.handlers.oru_handler: Duplicate ORU message STRICT-ORU-1F8EAE70E2BE-04; skipping persistence
+2026-12-09 22:35:51,709 INFO app.integration.listener: Sent AA ACK for message STRICT-ORU-1F8EAE70E2BE-04
+2026-12-09 22:35:51,709 INFO app.integration.listener: Client ('127.0.0.1', 63006) disconnected
+2026-12-09 22:35:51,709 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 63006)

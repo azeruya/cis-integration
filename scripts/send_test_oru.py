@@ -16,6 +16,33 @@ PORT = 2575
 MLLP_START = b"\x0b"
 MLLP_END = b"\x1c\r"
 
+# ---------------------------------------------------------
+# Synthetic clinical containment paths
+# Mindray eGateway HL7 Reference Manual v35.0
+# ---------------------------------------------------------
+
+SYNTHETIC_CONTAINMENT_PATHS = {
+    "147842": "1.7.4.147842",
+    "150456": "1.3.1.150456",
+    "151578": "1.7.1.151578",
+    "150021": "1.1.9.150021",
+    "150022": "1.1.9.150022",
+    "150023": "1.1.9.150023",
+    "150344": "1.2.1.150344",
+    "150087": "1.1.1.150087",
+}
+
+
+SYNTHETIC_EQUIPMENT_ID = (
+    "661000049B000205"
+)
+
+
+APERIODIC_OBSERVATION_CODES = frozenset({
+    "150021",
+    "150022",
+    "150023",
+})
 
 # ---------------------------------------------------------
 # Build HL7 segment using actual field positions
@@ -188,7 +215,7 @@ def build_oru_message(
         ),
         (
             "3",
-            "151562^MDC_RESP_RATE^MDC",
+            "151578^MDC_TTHOR_RESP_RATE^MDC",
             "18",
             "264928^MDC_DIM_RESP_PER_MIN^MDC",
         ),
@@ -267,24 +294,76 @@ def build_oru_message(
 
     for set_id, code, value, unit in observations:
 
-        observation_code = code.split("^", 1)[0]
+        observation_code = code.split(
+            "^",
+            1,
+        )[0]
 
         value = overrides.get(
             observation_code,
             value,
         )
 
+        fields = {
+
+            1: set_id,
+
+            2: (
+                "NM"
+                if result_status != "X"
+                else ""
+            ),
+
+            3: code,
+
+            4: SYNTHETIC_CONTAINMENT_PATHS[
+                observation_code
+            ],
+
+            5: (
+                value
+                if result_status != "X"
+                else ""
+            ),
+
+            6: unit,
+
+            11: result_status,
+
+            14: observation_time,
+        }
+
+        # -----------------------------------------------------
+        # OBX-17 — Observation method
+        # -----------------------------------------------------
+
+        if observation_code in (
+            APERIODIC_OBSERVATION_CODES
+        ):
+
+            fields[17] = "^APERIODIC"
+
+        # -----------------------------------------------------
+        # OBX-18 — Equipment identifier
+        #
+        # Supply the identifier on the first OBX.
+        # Subsequent OBXs inherit the equipment context.
+        # -----------------------------------------------------
+
+        if set_id == "1":
+
+            fields[18] = (
+
+                f"{SYNTHETIC_EQUIPMENT_ID}"
+
+                f"^^{SYNTHETIC_EQUIPMENT_ID}"
+
+                "^EUI-64"
+            )
+
         segment = build_segment(
             "OBX",
-            {
-                1: set_id,
-                2: "NM",
-                3: code,
-                5: value if result_status != "X" else "",
-                6: unit,
-                11: result_status,
-                14: observation_time,
-            },
+            fields,
         )
 
         obx_segments.append(segment)
@@ -302,7 +381,7 @@ def build_oru_message(
 SYNTHETIC_PARAMETER_CODES = {
     "heart_rate": "147842",
     "spo2": "150456",
-    "respiratory_rate": "151562",
+    "respiratory_rate": "151578",
     "systolic_bp": "150021",
     "diastolic_bp": "150022",
     "mean_arterial_pressure": "150023",

@@ -176,6 +176,22 @@ def build_source_registry():
         "Spot measurement message example",
     )
 
+    # -----------------------------------------------------
+    # Central venous pressure
+    #
+    # Initial supported direct CVP channel.
+    # Reference: Mindray Manual v35.0,
+    # Data Definitions, Invasive BP 1, pp. 210–211.
+    # -----------------------------------------------------
+
+    register(
+        "150087",
+        "1.1.1",
+        "CVP_DIRECT",
+        "INVASIVE_PRESSURE",
+        "Data Definitions, Invasive BP 1, pp. 210–211",
+    )
+
     return MappingProxyType(registry)
 
 

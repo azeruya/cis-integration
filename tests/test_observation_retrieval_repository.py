@@ -3,6 +3,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+import json
 
 from app.api.schemas.adt import AdmissionEvent
 
@@ -77,6 +78,232 @@ async def retrieve_latest(
         **arguments,
     )
 
+# =========================================================
+# Strict clinical observation fixture metadata
+# =========================================================
+
+SYNTHETIC_CLINICAL_PARAMETERS = {
+
+    "147842": (
+        "MDC_ECG_HEART_RATE",
+        "1.7.4",
+        "264864",
+        "MDC_DIM_BEAT_PER_MIN",
+    ),
+
+    "150456": (
+        "MDC_PULS_OXIM_SAT_O2",
+        "1.3.1",
+        "262688",
+        "MDC_DIM_PERCENT",
+    ),
+
+    "151578": (
+        "MDC_TTHOR_RESP_RATE",
+        "1.7.1",
+        "264928",
+        "MDC_DIM_RESP_PER_MIN",
+    ),
+
+    "150021": (
+        "MDC_PRESS_BLD_NONINV_SYS",
+        "1.1.9",
+        "266016",
+        "MDC_DIM_MMHG",
+    ),
+
+    "150022": (
+        "MDC_PRESS_BLD_NONINV_DIA",
+        "1.1.9",
+        "266016",
+        "MDC_DIM_MMHG",
+    ),
+
+    "150023": (
+        "MDC_PRESS_BLD_NONINV_MEAN",
+        "1.1.9",
+        "266016",
+        "MDC_DIM_MMHG",
+    ),
+
+    "150344": (
+        "MDC_TEMP",
+        "1.2.1",
+        "268192",
+        "MDC_DIM_DEGC",
+    ),
+
+    "150087": (
+        "MDC_PRESS_BLD_VEN_CENT_MEAN",
+        "1.1.1",
+        "266016",
+        "MDC_DIM_MMHG",
+    ),
+}
+
+
+async def apply_strict_observation_metadata(
+    connection,
+    observation_id,
+    *,
+    observation_code,
+    value,
+    result_status="F",
+):
+
+    definition = (
+        SYNTHETIC_CLINICAL_PARAMETERS.get(
+            observation_code
+        )
+    )
+
+    # Unsupported codes remain unchanged.
+    # Some repository tests deliberately use them.
+
+    if definition is None:
+
+        return
+
+    (
+        observation_text,
+        channel_path,
+        unit_code,
+        unit_text,
+    ) = definition
+
+    system_id, virtual_device_id, channel_id = (
+        channel_path.split(".")
+    )
+
+    sub_id = (
+        f"{channel_path}.{observation_code}"
+    )
+
+    if result_status == "X":
+
+        decode_status = "invalid"
+
+        decode_reason = (
+            "invalid_result_status"
+        )
+
+        decoded_value = None
+
+    else:
+
+        decode_status = "decoded"
+
+        decode_reason = None
+
+        decoded_value = json.dumps({
+
+            "number": str(value),
+
+        })
+
+    # NIBP measurements are aperiodic.
+
+    method_text = (
+
+        "APERIODIC"
+
+        if observation_code in (
+            "150021",
+            "150022",
+            "150023",
+        )
+
+        else None
+    )
+
+    method_raw = (
+
+        "^APERIODIC"
+
+        if method_text is not None
+
+        else None
+    )
+
+    await connection.execute(
+        """
+        UPDATE observations
+
+        SET
+            observation_text = $2,
+
+            sub_id = $3,
+
+            units_code = $4,
+
+            units_text = $5,
+
+            units_coding_system = 'MDC',
+
+            equipment_instance_id =
+                '661000049B000205',
+
+            equipment_resolution_status =
+                'inherited',
+
+            equipment_identifier_type =
+                'EUI-64',
+
+            equipment_namespace = NULL,
+
+            equipment_device_type_hint = NULL,
+
+            containment_system_id = $6,
+
+            containment_virtual_device_id = $7,
+
+            containment_channel_id = $8,
+
+            containment_metric_id = $9,
+
+            containment_extension_id = NULL,
+
+            value_decode_status = $10,
+
+            value_decode_reason = $11,
+
+            value_decoded = $12::jsonb,
+
+            observation_method_text = $13,
+
+            observation_method_raw = $14
+
+        WHERE observation_id = $1
+        """,
+
+        observation_id,
+
+        observation_text,
+
+        sub_id,
+
+        unit_code,
+
+        unit_text,
+
+        system_id,
+
+        virtual_device_id,
+
+        channel_id,
+
+        observation_code,
+
+        decode_status,
+
+        decode_reason,
+
+        decoded_value,
+
+        method_text,
+
+        method_raw,
+    )
 
 async def seed_observation_group(
     connection,
@@ -103,6 +330,7 @@ async def seed_observation_group(
     service_identifier="182777000",
     service_text="monitoring of patient",
     service_coding_system="SCT",
+    strict_metadata=True,
 ):
 
     if observed_at is None:
@@ -175,7 +403,6 @@ async def seed_observation_group(
         if resolve_admission else None
     )
 
-    
     group_id = await connection.fetchval(
         """
         INSERT INTO observation_groups (
@@ -259,6 +486,16 @@ async def seed_observation_group(
         measurement_time,
         location_id,
     )
+
+    if strict_metadata:
+
+        await apply_strict_observation_metadata(
+            connection,
+            observation_id,
+            observation_code=observation_code,
+            value=value,
+            result_status=result_status,
+        )
 
     return {
         "group_id": group_id,

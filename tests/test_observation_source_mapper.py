@@ -313,7 +313,7 @@ def test_registry_size():
 
     assert len(
         OBSERVATION_SOURCE_REGISTRY
-    ) == 32
+    ) == 33
 
 
 def test_registry_is_immutable():
@@ -417,3 +417,30 @@ def test_source_mapping_from_parsed_hl7():
         "NIBP_INDIVIDUAL",
         "NIBP_AVERAGE_1",
     ]
+
+def test_direct_cvp_source():
+
+    result = resolve_observation_source(
+        "MDC",
+        "150087",
+        "1.1.1.150087",
+    )
+
+    assert result is not None
+
+    assert result.source == "CVP_DIRECT"
+
+    assert result.category == (
+        "INVASIVE_PRESSURE"
+    )
+
+
+def test_picco_cvp_is_not_direct_cvp():
+
+    result = resolve_observation_source(
+        "MDC",
+        "150087",
+        "1.1.12.150087",
+    )
+
+    assert result is None

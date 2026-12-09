@@ -1,6 +1,9 @@
 from decimal import Decimal, InvalidOperation
 
 from app.integration.timestamp_utils import parse_hl7_timestamp
+from app.observations.value_interpreter import (
+    prepare_decoded_observation,
+)
 
 
 def parse_numeric_value(value, value_type):
@@ -35,6 +38,9 @@ async def save_observation_group_and_results(
     """
 
     observation_groups = parsed_data.get("observation_groups", [])
+    message_delimiters = (
+        parsed_data.get("metadata") or {}
+    ).get("delimiters")
     unassociated_observations = parsed_data.get(
         "unassociated_observations", []
     )
@@ -106,7 +112,11 @@ async def save_observation_group_and_results(
             containment_virtual_device_id,
             containment_channel_id,
             containment_metric_id,
-            containment_extension_id
+            containment_extension_id,
+
+            value_decode_status,
+            value_decode_reason,
+            value_decoded
         )
         VALUES (
             $1, $2, $3, $4, $5,
@@ -115,7 +125,9 @@ async def save_observation_group_and_results(
             $16, $17, $18, $19, $20,
             $21, $22, $23, $24, $25,
             $26, $27, $28, $29, $30,
-            $31, $32
+            $31, $32,
+
+            $33, $34, $35::jsonb
         );
     """
 
@@ -200,6 +212,10 @@ async def save_observation_group_and_results(
                 raw_value,
                 value_type
             )
+            decoded_fields = prepare_decoded_observation(
+                observation,
+                message_delimiters,
+            )
 
             observed_at = parse_hl7_timestamp(
                 observation.get("timestamp")
@@ -264,6 +280,13 @@ async def save_observation_group_and_results(
                 containment.get("metric_id") or None,
 
                 containment.get("extension_id") or None,
+                # Migration 010 decoded observation metadata
+
+                decoded_fields["value_decode_status"],
+
+                decoded_fields["value_decode_reason"],
+
+                decoded_fields["value_decoded"],
             )
 
             total_observation_count += 1

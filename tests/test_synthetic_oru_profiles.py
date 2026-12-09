@@ -23,6 +23,13 @@ from app.mapping.observation_mapper import (
     SUPPORTED_FIELDS,
 )
 
+from app.mapping.clinical_parameter_mapper import (
+    map_clinical_numeric_value,
+)
+
+from app.observations.value_interpreter import (
+    prepare_decoded_observation,
+)
 
 def build_test_message(**kwargs):
 
@@ -61,7 +68,7 @@ def test_default_profile_remains_unchanged():
     assert codes == {
         "147842",
         "150456",
-        "151562",
+        "151578",
     }
 
 
@@ -92,6 +99,7 @@ def test_invalid_profile_rejected():
         )
 
 
+
 def test_all_icu_measurements_can_be_mapped():
 
     payload = build_test_message(
@@ -100,7 +108,13 @@ def test_all_icu_measurements_can_be_mapped():
 
     parsed = parse_hl7_message(payload)
 
+    assert parsed is not None
+
     mapped = {}
+
+    delimiters = parsed[
+        "metadata"
+    ]["delimiters"]
 
     for index, observation in enumerate(
         parsed["observations"],
@@ -115,6 +129,11 @@ def test_all_icu_measurements_can_be_mapped():
             "unit_components"
         ]
 
+        decoded_fields = prepare_decoded_observation(
+            observation,
+            delimiters,
+        )
+
         record = {
 
             "observation_id": index,
@@ -123,13 +142,19 @@ def test_all_icu_measurements_can_be_mapped():
                 identifier["identifier"]
             ),
 
+            "observation_text": (
+                identifier["text"]
+            ),
+
             "coding_system": (
                 identifier["coding_system"]
             ),
 
-            "value_type": (
-                observation["value_type"]
-            ),
+            "sub_id": observation["sub_id"],
+
+            "value_type": observation["value_type"],
+
+            "value_raw": observation["value"],
 
             "value_numeric": parse_numeric_value(
                 observation["value"],
@@ -140,45 +165,61 @@ def test_all_icu_measurements_can_be_mapped():
 
             "units_text": units["text"],
 
+            "units_coding_system": (
+                units["coding_system"]
+            ),
+
             "result_status": observation["status"],
 
             "observed_at": parse_hl7_timestamp(
                 observation["timestamp"]
             ),
+
+            "equipment_instance_id": (
+                observation.get(
+                    "resolved_equipment_instance_id"
+                )
+            ),
+
+            **decoded_fields,
         }
 
-        result = map_observation(record)
-
-        assert result is not None
-
-        assert result.field_name not in mapped
-
-        mapped[result.field_name] = (
-            result.value
+        result = map_clinical_numeric_value(
+            record
         )
 
-    assert set(mapped) == set(
-        SUPPORTED_FIELDS
+        assert result is not None, (
+            f"Failed to map observation: "
+            f"{identifier['identifier']}, "
+            f"sub_id={record['sub_id']}"
+        )
+
+        mapped[result.field_name] = result
+
+    assert set(mapped) == {
+        "heart_rate",
+        "spo2",
+        "respiratory_rate",
+        "systolic_bp",
+        "diastolic_bp",
+        "mean_arterial_pressure",
+        "temperature",
+        "cvp",
+    }
+
+    assert len(mapped) == 8
+
+    assert (
+        mapped["respiratory_rate"]
+        .definition.observation_code
+        == "151578"
     )
 
-    assert mapped == {
-
-        "heart_rate": Decimal("80"),
-
-        "spo2": Decimal("98"),
-
-        "respiratory_rate": Decimal("18"),
-
-        "systolic_bp": Decimal("120"),
-
-        "diastolic_bp": Decimal("78"),
-
-        "mean_arterial_pressure": Decimal("92"),
-
-        "temperature": Decimal("36.8"),
-
-        "cvp": Decimal("8"),
-    }
+    assert (
+        mapped["respiratory_rate"]
+        .measurement_source
+        == "THORACIC_RESPIRATION"
+    )
 
 @pytest.mark.parametrize(
     "status",

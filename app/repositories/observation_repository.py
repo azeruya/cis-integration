@@ -1,5 +1,5 @@
-from app.mapping.observation_mapper import (
-    OBSERVATION_DEFINITIONS,
+from app.mapping.clinical_parameter_registry import (
+    CLINICAL_PARAMETER_DEFINITIONS,
 )
 
 from app.integration.obr_classifier import (
@@ -153,12 +153,12 @@ async def _find_observation_groups(
 
     coding_systems = [
         definition.coding_system
-        for definition in OBSERVATION_DEFINITIONS
+        for definition in CLINICAL_PARAMETER_DEFINITIONS
     ]
 
     observation_codes = [
         definition.observation_code
-        for definition in OBSERVATION_DEFINITIONS
+        for definition in CLINICAL_PARAMETER_DEFINITIONS
     ]
 
     service_identifiers = [
@@ -181,6 +181,10 @@ async def _find_observation_groups(
                 og.observation_group_id,
                 og.integration_message_id,
                 og.group_observed_at,
+                og.observation_code AS service_identifier,
+                og.observation_text AS service_text,
+                og.coding_system AS service_coding_system,
+                og.group_observation_end_at,
                 og.match_status,
                 og.match_method,
                 og.resolved_patient_id,
@@ -308,6 +312,36 @@ async def _find_observation_groups(
                             temporal_obx.value_raw,
                             ''
                         ) = ''
+
+                        -- Structural containment nodes terminate
+                        -- with a metric identifier of zero.
+
+                        AND COALESCE(
+                            temporal_obx.sub_id,
+                            ''
+                        ) ~ '^[0-9]+[.][0-9]+[.][0-9]+[.]0$'
+
+                        -- A recognized clinical parameter cannot
+                        -- be exempted as a structural observation.
+
+                        AND NOT EXISTS (
+
+                            SELECT 1
+
+                            FROM unnest(
+                                $7::text[],
+                                $8::text[]
+                            ) AS clinical_code(
+                                coding_system,
+                                observation_code
+                            )
+
+                            WHERE clinical_code.coding_system =
+                                temporal_obx.coding_system
+
+                            AND clinical_code.observation_code =
+                                temporal_obx.observation_code
+                        )
                     )
 
                     AND (
@@ -366,6 +400,12 @@ async def _find_observation_groups(
             g.observation_group_id,
             g.integration_message_id,
             g.group_observed_at,
+            g.service_identifier,
+            g.service_text,
+            g.service_coding_system,
+            g.group_observation_end_at,
+            g.admitted_at,
+            g.discharged_at,
             g.match_status,
             g.match_method,
             g.resolved_patient_id,
@@ -419,6 +459,34 @@ async def _find_observation_groups(
             o.observed_at,
             o.equipment_instance_id,
             o.abnormal_flags,
+
+            -- Migration 008: Unit and method metadata.
+
+            o.units_coding_system,
+            o.observation_method_raw,
+            o.observation_method_code,
+            o.observation_method_text,
+            o.observation_method_coding_system,
+            o.equipment_identifier_raw,
+
+            -- Migration 009: Equipment and containment metadata.
+
+            o.equipment_resolution_status,
+            o.equipment_identifier_type,
+            o.equipment_namespace,
+            o.equipment_device_type_hint,
+            o.containment_system_id,
+            o.containment_virtual_device_id,
+            o.containment_channel_id,
+            o.containment_metric_id,
+            o.containment_extension_id,
+
+            -- Migration 010: Decoded observation metadata.
+
+            o.value_decode_status,
+            o.value_decode_reason,
+            o.value_decoded,
+
 
             -- Only expose verified historical
             -- observation-level location associations.
@@ -502,7 +570,11 @@ async def _find_observation_groups(
 
         return []
 
+
     observation_fields = (
+
+        # Original observation metadata.
+
         "observation_id",
         "obx_set_id",
         "observation_code",
@@ -519,7 +591,35 @@ async def _find_observation_groups(
         "equipment_instance_id",
         "abnormal_flags",
         "resolved_admission_location_id",
+
+        # Migration 008.
+
+        "units_coding_system",
+        "observation_method_raw",
+        "observation_method_code",
+        "observation_method_text",
+        "observation_method_coding_system",
+        "equipment_identifier_raw",
+
+        # Migration 009.
+
+        "equipment_resolution_status",
+        "equipment_identifier_type",
+        "equipment_namespace",
+        "equipment_device_type_hint",
+        "containment_system_id",
+        "containment_virtual_device_id",
+        "containment_channel_id",
+        "containment_metric_id",
+        "containment_extension_id",
+
+        # Migration 010.
+
+        "value_decode_status",
+        "value_decode_reason",
+        "value_decoded",
     )
+
 
     groups = {}
 
@@ -559,6 +659,30 @@ async def _find_observation_groups(
 
                 "group_observed_at": (
                     row["group_observed_at"]
+                ),
+
+                "service_identifier": (
+                    row["service_identifier"]
+                ),
+
+                "service_text": (
+                    row["service_text"]
+                ),
+
+                "service_coding_system": (
+                    row["service_coding_system"]
+                ),
+
+                "group_observation_end_at": (
+                    row["group_observation_end_at"]
+                ),
+
+                "admitted_at": (
+                    row["admitted_at"]
+                ),
+
+                "discharged_at": (
+                    row["discharged_at"]
                 ),
 
                 "message_control_id": (
