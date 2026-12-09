@@ -63,12 +63,16 @@ async def save_observation_group_and_results(
             observation_code,
             observation_text,
             coding_system,
-            group_observed_at
+            group_observed_at,
+            group_observation_end_at
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        VALUES (
+            $1, $2, $3, $4, $5,
+            $6, $7, $8, $9
+        )
         RETURNING observation_group_id;
     """
-
+    
     observation_query = """
         INSERT INTO observations (
             observation_group_id,
@@ -87,13 +91,31 @@ async def save_observation_group_and_results(
             result_status,
             observed_at,
             equipment_instance_id,
-            raw_obx_segment
+            raw_obx_segment,
+            units_coding_system,
+            observation_method_raw,
+            observation_method_code,
+            observation_method_text,
+            observation_method_coding_system,
+            equipment_identifier_raw,
+            equipment_resolution_status,
+            equipment_identifier_type,
+            equipment_namespace,
+            equipment_device_type_hint,
+            containment_system_id,
+            containment_virtual_device_id,
+            containment_channel_id,
+            containment_metric_id,
+            containment_extension_id
         )
         VALUES (
             $1, $2, $3, $4, $5,
             $6, $7, $8, $9, $10,
             $11, $12, $13, $14, $15,
-            $16, $17
+            $16, $17, $18, $19, $20,
+            $21, $22, $23, $24, $25,
+            $26, $27, $28, $29, $30,
+            $31, $32
         );
     """
 
@@ -115,6 +137,10 @@ async def save_observation_group_and_results(
             group.get("observation_datetime")
         )
 
+        group_observation_end_at = parse_hl7_timestamp(
+            group.get("observation_end_datetime")
+        )
+
         # Use the sequential index assigned by the parser.
         group_index = group_data["group_index"]
 
@@ -132,6 +158,7 @@ async def save_observation_group_and_results(
             service_identifier.get("text") or None,
             service_identifier.get("coding_system") or None,
             group_observed_at,
+            group_observation_end_at,
         )
 
         observation_group_ids.append(observation_group_id)
@@ -151,7 +178,21 @@ async def save_observation_group_and_results(
             units = (
                 observation.get("unit_components") or {}
             )
-
+            method = (
+                observation.get(
+                    "observation_method_components"
+                ) or {}
+            )
+            equipment_identity = (
+                observation.get(
+                    "resolved_equipment_identity"
+                ) or {}
+            )
+            containment = (
+                observation.get(
+                    "containment_components"
+                ) or {}
+            )
             value_type = observation.get("value_type")
             raw_value = observation.get("value")
 
@@ -163,9 +204,11 @@ async def save_observation_group_and_results(
             observed_at = parse_hl7_timestamp(
                 observation.get("timestamp")
             )
-
+                        
             await connection.execute(
                 observation_query,
+
+                # Existing observation fields
                 observation_group_id,
                 observation.get("set_id") or None,
                 identifier.get("identifier") or None,
@@ -185,6 +228,42 @@ async def save_observation_group_and_results(
                     "resolved_equipment_instance_id"
                 ),
                 observation.get("raw_segment") or None,
+
+                # Migration 008 metadata
+                units.get("coding_system") or None,
+                observation.get("observation_method") or None,
+                method.get("identifier") or None,
+                method.get("text") or None,
+                method.get("coding_system") or None,
+                observation.get("equipment_identifier") or None,
+
+                # Migration 009 equipment resolution metadata
+                observation.get(
+                    "equipment_resolution_status"
+                ) or None,
+
+                equipment_identity.get(
+                    "identifier_type"
+                ) or None,
+
+                equipment_identity.get(
+                    "namespace"
+                ) or None,
+
+                equipment_identity.get(
+                    "device_type_hint"
+                ) or None,
+
+                # Migration 009 containment metadata
+                containment.get("system_id") or None,
+
+                containment.get("virtual_device_id") or None,
+
+                containment.get("channel_id") or None,
+
+                containment.get("metric_id") or None,
+
+                containment.get("extension_id") or None,
             )
 
             total_observation_count += 1
