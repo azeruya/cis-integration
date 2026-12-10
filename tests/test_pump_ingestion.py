@@ -63,8 +63,8 @@ def test_empty_group():
     check_ack('\r'.join(fixture().split('\r')[:4])+'\r','AE',called=False)
 
 
-def test_alert_still_unsupported():
-    check_ack(fixture().replace('ORU^R42^ORU_R01','ORU^R40^ORU_R40'),'AR',called=False)
+def test_pump_payload_rejected_as_alert():
+    check_ack(fixture().replace('ORU^R42^ORU_R01','ORU^R40^ORU_R40'),'AE',called=False)
 
 
 def test_retrieval_allowlist_unchanged():

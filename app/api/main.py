@@ -1,3 +1,4 @@
+from app.api.routes.alarms import router as alarms_router
 from app.api.routes.infusions import router as infusions_router
 from app.api.routes.ventilator import router as ventilator_router
 from app.api.routes.hemodynamics import router as hemodynamics_router
@@ -64,3 +65,5 @@ app.include_router(hemodynamics_router, prefix="/api/v1")
 app.include_router(ventilator_router, prefix="/api/v1")
 
 app.include_router(infusions_router, prefix="/api/v1")
+
+app.include_router(alarms_router, prefix="/api/v1")

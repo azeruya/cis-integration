@@ -78,7 +78,6 @@ def test_route_invalid_message():
 @pytest.mark.parametrize(
     "message_type",
     [
-        "ORU^R40^ORU_R40",
         "ORU^R99",
         "ORU",
     ],

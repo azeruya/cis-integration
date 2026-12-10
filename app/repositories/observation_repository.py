@@ -1,3 +1,4 @@
+from app.mapping.alarm_registry import ALARM_FACET_DEFINITIONS, ALARM_MESSAGE_TYPE
 from app.mapping.pump_parameter_registry import PUMP_CODES
 from app.observations.ventilator_aggregation import VENTILATOR_CODES
 from app.mapping.hemodynamic_parameter_registry import HEMODYNAMIC_PARAMETER_DEFINITIONS
@@ -167,6 +168,7 @@ async def _find_observation_groups(
         "hemodynamics": hemodynamic_codes,
         "ventilator": ventilator_codes,
         "infusions": tuple(sorted(PUMP_CODES)),
+        "alarms": (("MDC", "196616"),),
     }.get(category)
     if codes is None:
         raise ValueError("Unsupported observation category")
@@ -178,6 +180,35 @@ async def _find_observation_groups(
     message_types = (["ORU^R42^ORU_R01"] if category == "infusions"
                      else list(SUPPORTED_RESULT_MESSAGE_TYPES))
     services = (("100000", "99MNDRY"),) if category == "infusions" else PARAMETER_SERVICE_IDENTIFIERS
+    # Alarm metadata may be untimed; the dedicated mapper validates every facet.
+    # No exemption is granted to other message types.
+    alarm_columns = ""
+    alarm_select = ""
+    alarm_observation_columns = ""
+    alarm_temporal_exemption = ""
+    if category == "alarms":
+        message_types = [ALARM_MESSAGE_TYPE]
+        services = (("196616", "MDC"),)
+        known_codes += tuple((d.coding_system, d.observation_code) for d in ALARM_FACET_DEFINITIONS)
+        alarm_columns = "og.obr_filler_order_raw, og.obr_parent_raw, left(im.raw_message, 9) AS msh_prefix,"
+        alarm_select = "g.obr_filler_order_raw, g.obr_parent_raw, g.msh_prefix,"
+        alarm_observation_columns = "o.reference_range,"
+        # Untimed metadata only: verify exact facet, code, type and original empty OBX-14.
+        alarm_temporal_exemption = """
+                    AND (
+                        temporal_obx.observed_at IS NULL
+                        AND left(temporal_obx.raw_obx_segment, 4) = 'OBX|'
+                        AND split_part(temporal_obx.raw_obx_segment, '|', 15) = ''
+                        AND temporal_obx.coding_system = 'MDC'
+                        AND temporal_obx.sub_id ~ '^[1-9][0-9]*[.][0-9]+[.][0-9]+[.][0-9]+[.][2-7]$'
+                        AND (
+                            (temporal_obx.containment_extension_id = '2' AND temporal_obx.observation_code = '68480' AND temporal_obx.value_type = 'CWE')
+                            OR (temporal_obx.value_type = 'ST' AND
+                                (temporal_obx.containment_extension_id, temporal_obx.observation_code) IN
+                                (('3','68481'),('4','68482'),('5','68483'),('6','68484'),('7','68485')))
+                        )
+                    ) IS NOT TRUE
+        """
     coding_systems = [system for system, code in codes]
     observation_codes = [code for system, code in codes]
 
@@ -205,6 +236,7 @@ async def _find_observation_groups(
                 og.observation_text AS service_text,
                 og.coding_system AS service_coding_system,
                 og.group_observation_end_at,
+                {alarm_columns}
                 og.match_status,
                 og.match_method,
                 og.resolved_patient_id,
@@ -364,6 +396,8 @@ async def _find_observation_groups(
                         )
                     )
 
+                    {alarm_temporal_exemption}
+
                     AND (
                         temporal_obx.observed_at IS NULL
 
@@ -424,6 +458,7 @@ async def _find_observation_groups(
             g.service_text,
             g.service_coding_system,
             g.group_observation_end_at,
+            {alarm_select}
             g.admitted_at,
             g.discharged_at,
             g.match_status,
@@ -465,6 +500,7 @@ async def _find_observation_groups(
             -- Individual observation.
 
             o.observation_id,
+            {alarm_observation_columns}
             o.obx_set_id,
             o.observation_code,
             o.observation_text,
@@ -643,6 +679,9 @@ async def _find_observation_groups(
     )
 
 
+    if category == "alarms":
+        observation_fields += ("reference_range",)
+
     groups = {}
 
     for row in rows:
@@ -729,6 +768,11 @@ async def _find_observation_groups(
 
                 "observations": [],
             }
+
+        if category == "alarms":
+            groups[group_id].update(message_type=ALARM_MESSAGE_TYPE,
+                obr_filler_order_raw=row["obr_filler_order_raw"],
+                obr_parent_raw=row["obr_parent_raw"], msh_prefix=row["msh_prefix"])
 
         observation = {
 

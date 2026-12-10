@@ -2,6 +2,23 @@
 import json
 
 
+from app.mapping.alarm_containment import resolve_alarm_containment
+
+
+def is_untimed_alarm_metadata(row):
+    path = resolve_alarm_containment(row.get("sub_id"))
+    if path is None or path.facet == 1 or row.get("observed_at") is not None:
+        return False
+    definition = path.definition
+    if (row.get("observation_code"), row.get("coding_system"), row.get("value_type")) != (definition.observation_code, definition.coding_system, definition.value_type):
+        return False
+    raw = row.get("raw_obx_segment") or ""
+    if not raw.startswith("OBX") or len(raw) < 4:
+        return False
+    fields = raw.split(raw[3])
+    return len(fields) <= 14 or fields[14] == ""
+
+
 async def match_patient(connection, patient):
     """
     Match an HL7 patient using PID-3:
@@ -458,13 +475,21 @@ def admission_time_conflict(admission_result, observed_at):
 
     return None
 
-def group_time_conflict(admission_result, group_observed_at, observation_rows):
+def group_time_conflict(admission_result, group_observed_at, observation_rows, *, alarm_block=False):
     """Validate the OBR and all clinical OBXs against one encounter."""
     conflict = admission_time_conflict(admission_result, group_observed_at)
     if conflict is not None:
         return conflict
 
+    if alarm_block and admission_result["status"] == "matched":
+        events = [r for r in observation_rows if r.get("observation_code") == "196616"
+                  and r.get("coding_system") == "MDC" and (r.get("sub_id") or "").endswith(".1")]
+        if len(events) != 1 or events[0].get("observed_at") is None:
+            return "missing_or_ambiguous_alarm_event_timestamp"
+
     for row in observation_rows:
+        if alarm_block and is_untimed_alarm_metadata(row):
+            continue
         is_structural = (
             row["result_status"] == "X"
             and not row["value_type"]
@@ -513,9 +538,10 @@ async def match_and_update_observation_groups(
     )
 
     group_query = """
-        SELECT group_observed_at
-        FROM observation_groups
-        WHERE observation_group_id = $1;
+        SELECT og.group_observed_at, og.observation_code, og.coding_system, im.message_type
+        FROM observation_groups og
+        JOIN integration_messages im USING (integration_message_id)
+        WHERE og.observation_group_id = $1;
     """
 
     observations_query = """
@@ -524,7 +550,7 @@ async def match_and_update_observation_groups(
             observed_at,
             result_status,
             value_type,
-            value_raw
+            value_raw, observation_code, coding_system, sub_id, raw_obx_segment
         FROM observations
         WHERE observation_group_id = $1
         ORDER BY observation_id;
@@ -573,8 +599,12 @@ async def match_and_update_observation_groups(
             observation_group_id,
         )
 
+        alarm_block = (group["message_type"] == "ORU^R40^ORU_R40"
+                       and group["observation_code"] == "196616"
+                       and group["coding_system"] == "MDC")
         temporal_conflict = group_time_conflict(
-            admission_result, group_observed_at, observation_rows
+            admission_result, group_observed_at, observation_rows,
+            alarm_block=alarm_block,
         )
 
         # First resolve the OBR group using OBR-7.
@@ -620,6 +650,7 @@ async def match_and_update_observation_groups(
                 {"status": "matched", **dict(fallback_admission)},
                 group_observed_at,
                 observation_rows,
+                alarm_block=alarm_block,
             )
             if temporal_conflict is not None:
                 group_location_result = {

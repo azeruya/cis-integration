@@ -11,6 +11,9 @@ from app.integration.obr_classifier import (
     classify_obr_block,
 )
 
+from app.mapping.alarm_registry import ALARM_MESSAGE_TYPE
+from app.integration.alarm_envelope import validate_alarm_message
+
 logger = logging.getLogger(__name__)
 
 # Separate from the R01 retrieval allowlist.
@@ -45,7 +48,7 @@ async def route_message(parsed_data, raw_message):
     Route incoming HL7 messages to supported handlers.
 
     R01 results and documented R42 pump events share transactional
-    persistence. Alert messages remain unsupported.
+    persistence with documented R40 alert messages.
     """
 
     if parsed_data is None:
@@ -64,6 +67,11 @@ async def route_message(parsed_data, raw_message):
     if message_type in SUPPORTED_PUMP_MESSAGE_TYPES:
         if not validate_pump_message(parsed_data):
             return {"status": "invalid_pump_envelope", "message_type": message_type}
+        return await handle_oru(parsed_data, raw_message)
+
+    if message_type == ALARM_MESSAGE_TYPE:
+        if not validate_alarm_message(parsed_data, raw_message):
+            return {"status": "invalid_alarm_envelope", "message_type": message_type}
         return await handle_oru(parsed_data, raw_message)
 
     logger.warning(

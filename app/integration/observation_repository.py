@@ -70,11 +70,13 @@ async def save_observation_group_and_results(
             observation_text,
             coding_system,
             group_observed_at,
-            group_observation_end_at
+            group_observation_end_at,
+            obr_filler_order_raw,
+            obr_parent_raw
         )
         VALUES (
             $1, $2, $3, $4, $5,
-            $6, $7, $8, $9
+            $6, $7, $8, $9, $10, $11
         )
         RETURNING observation_group_id;
     """
@@ -171,6 +173,8 @@ async def save_observation_group_and_results(
             service_identifier.get("coding_system") or None,
             group_observed_at,
             group_observation_end_at,
+            group.get("filler_order_number") or None,
+            group.get("parent_order_number") or None,
         )
 
         observation_group_ids.append(observation_group_id)
@@ -207,6 +211,14 @@ async def save_observation_group_and_results(
             )
             value_type = observation.get("value_type")
             raw_value = observation.get("value")
+            preserve_empty = (
+                parsed_data["metadata"].get("message_type") == "ORU^R40^ORU_R40"
+                and group.get("block_type") == "alert"
+                and identifier.get("identifier") == "68483"
+                and identifier.get("coding_system") == "MDC"
+                and (observation.get("sub_id") or "").endswith(".5")
+                and value_type == "ST"
+            )
 
             numeric_value = parse_numeric_value(
                 raw_value,
@@ -232,7 +244,7 @@ async def save_observation_group_and_results(
                 identifier.get("coding_system") or None,
                 observation.get("sub_id") or None,
                 value_type or None,
-                raw_value or None,
+                raw_value if preserve_empty else (raw_value or None),
                 numeric_value,
                 units.get("identifier") or None,
                 units.get("text") or None,

@@ -1,4 +1,6 @@
-from datetime import datetime
+from datetime import datetime, timezone
+from uuid import uuid4
+from app.mapping.alarm_registry import ALARM_MESSAGE_TYPE, ALARM_ACK_MESSAGE_TYPE
 
 VALID_ACK_CODES = {
     "AA", "AE", "AR",
@@ -13,6 +15,9 @@ def generate_ack(parsed_data, acknowledgement_code="AA"):
         )
 
     metadata = parsed_data["metadata"]
+
+    if metadata.get("message_type") == ALARM_MESSAGE_TYPE:
+        return generate_alarm_ack(metadata, acknowledgement_code)
 
     message_control_id = metadata["message_control_id"]
 
@@ -45,3 +50,16 @@ def generate_ack(parsed_data, acknowledgement_code="AA"):
     )
 
     return ack_message
+
+def generate_alarm_ack(metadata, code):
+    """R40-specific ACK, preserving sender routing and control ID."""
+    d = metadata.get("delimiters") or {}
+    field = d.get("field", "|")
+    component = d.get("component", "^")
+    encoding = "".join(d.get(k, v) for k, v in (("component", "^"), ("repetition", "~"), ("escape", "\\"), ("subcomponent", "&")))
+    msh = ["MSH", encoding, metadata.get("receiving_application") or "CIS",
+           metadata.get("receiving_facility") or "", metadata.get("sending_application") or "",
+           metadata.get("sending_facility") or "", datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%z"),
+           "", ALARM_ACK_MESSAGE_TYPE.replace("^", component), uuid4().hex,
+           metadata.get("processing_id") or "T", "2.6", "", "", "NE", "NE", "", "UNICODE UTF-8"]
+    return field.join(msh) + "\r" + field.join(["MSA", code, metadata.get("message_control_id") or ""]) + "\r"

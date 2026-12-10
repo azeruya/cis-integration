@@ -363,6 +363,15 @@ def parse_hl7_message(raw_message):
     unassociated_observations = []
 
     current_group = None
+    is_alert = metadata["message_type"] == "ORU^R40^ORU_R40"
+    # For R40 preserve the entire field, including repetitions, exactly
+    # as transmitted. HL7apy's field accessor can select one repetition.
+    raw_obrs = iter(line for line in normalized_message.split("\r") if line.startswith("OBR" + delimiters["field"]))
+    raw_obxs = iter(line for line in normalized_message.split("\r") if line.startswith("OBX" + delimiters["field"]))
+
+    def raw_field(line, index):
+        fields = line.split(delimiters["field"])
+        return fields[index] if index < len(fields) else ""
 
     for segment in message.children:
 
@@ -377,11 +386,17 @@ def parse_hl7_message(raw_message):
                 "set_id": get_field(segment, "obr_1"),
                 "placer_order_number": get_field(segment, "obr_2"),
                 "filler_order_number": get_field(segment, "obr_3"),
+                "parent_order_number": get_field(segment, "obr_29"),
                 "universal_service_identifier": get_field(segment, "obr_4"),
                 "observation_datetime": get_field(segment, "obr_7"),
                 "observation_end_datetime": get_field(segment, "obr_8"),
             }
 
+
+            if is_alert:
+                raw_obr = next(raw_obrs, "")
+                observation_group["filler_order_number"] = raw_field(raw_obr, 3)
+                observation_group["parent_order_number"] = raw_field(raw_obr, 29)
 
             observation_group["universal_service_identifier_components"] = (
                 parse_composite(
@@ -503,6 +518,13 @@ def parse_hl7_message(raw_message):
                 ),
                 "raw_segment": segment.to_er7(),
             }
+
+            if is_alert:
+                raw_obx = next(raw_obxs, "")
+                observation["value"] = raw_field(raw_obx, 5)
+                observation["abnormal_flag"] = raw_field(raw_obx, 8)
+                observation["timestamp"] = raw_field(raw_obx, 14)
+                observation["raw_segment"] = raw_obx
 
             if current_group is not None:
                 current_group["observations"].append(observation)
