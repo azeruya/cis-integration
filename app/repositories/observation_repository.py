@@ -1,3 +1,4 @@
+from app.mapping.pump_parameter_registry import PUMP_CODES
 from app.observations.ventilator_aggregation import VENTILATOR_CODES
 from app.mapping.hemodynamic_parameter_registry import HEMODYNAMIC_PARAMETER_DEFINITIONS
 
@@ -165,25 +166,31 @@ async def _find_observation_groups(
         "monitor": monitor_codes,
         "hemodynamics": hemodynamic_codes,
         "ventilator": ventilator_codes,
+        "infusions": tuple(sorted(PUMP_CODES)),
     }.get(category)
     if codes is None:
         raise ValueError("Unsupported observation category")
 
     # All known clinical codes must remain subject to timestamp checks.
     known_codes = monitor_codes + hemodynamic_codes + ventilator_codes
+    if category == "infusions":
+        known_codes += tuple(sorted(PUMP_CODES))
+    message_types = (["ORU^R42^ORU_R01"] if category == "infusions"
+                     else list(SUPPORTED_RESULT_MESSAGE_TYPES))
+    services = (("100000", "99MNDRY"),) if category == "infusions" else PARAMETER_SERVICE_IDENTIFIERS
     coding_systems = [system for system, code in codes]
     observation_codes = [code for system, code in codes]
 
     service_identifiers = [
         identifier
         for identifier, coding_system
-        in PARAMETER_SERVICE_IDENTIFIERS
+        in services
     ]
 
     service_coding_systems = [
         coding_system
         for identifier, coding_system
-        in PARAMETER_SERVICE_IDENTIFIERS
+        in services
     ]
 
     rows = await connection.fetch(
@@ -566,7 +573,7 @@ async def _find_observation_groups(
         source_system,
         facility_code,
         visit_number,
-        list(SUPPORTED_RESULT_MESSAGE_TYPES),
+        message_types,
         sender_application,
         sender_facility,
         coding_systems,
@@ -733,6 +740,11 @@ async def _find_observation_groups(
         groups[group_id]["observations"].append(
             observation
         )
+
+    if category == "infusions":
+        for group in groups.values():
+            # The SQL allowlist for this category contains exactly one type.
+            group["message_type"] = "ORU^R42^ORU_R01"
 
     return list(groups.values())
 

@@ -679,7 +679,7 @@ def _category_arguments(category):
     # Preserve existing basic repository/service call signatures.
     if category == "monitor":
         return {}
-    if category in ("hemodynamics", "ventilator"):
+    if category in ("hemodynamics", "ventilator", "infusions"):
         return {"category": category}
     raise ValueError("Unsupported observation category")
 
@@ -693,6 +693,9 @@ def _category_aggregator(category):
     if category == "ventilator":
         from app.services.ventilator_service import aggregate_ventilator_record
         return aggregate_ventilator_record
+    if category == "infusions":
+        from app.services.infusion_service import aggregate_infusion_record
+        return aggregate_infusion_record
     raise ValueError("Unsupported observation category")
 
 

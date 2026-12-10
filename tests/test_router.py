@@ -79,7 +79,6 @@ def test_route_invalid_message():
     "message_type",
     [
         "ORU^R40^ORU_R40",
-        "ORU^R42^ORU_R01",
         "ORU^R99",
         "ORU",
     ],
