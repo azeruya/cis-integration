@@ -1,3 +1,5 @@
+from app.mapping.hemodynamic_parameter_registry import HEMODYNAMIC_PARAMETER_DEFINITIONS
+
 from app.mapping.clinical_parameter_registry import (
     CLINICAL_PARAMETER_DEFINITIONS,
 )
@@ -106,6 +108,7 @@ async def _find_observation_groups(
     limit=1,
     offset=0,
     ascending=False,
+    category="monitor",
 ):
     """
     Shared retrieval implementation for latest
@@ -151,14 +154,25 @@ async def _find_observation_groups(
         "ASC" if ascending else "DESC"
     )
 
+    definitions = {
+        "monitor": CLINICAL_PARAMETER_DEFINITIONS,
+        "hemodynamics": HEMODYNAMIC_PARAMETER_DEFINITIONS,
+    }.get(category)
+    if definitions is None:
+        raise ValueError("Unsupported observation category")
+
+    # Selection and structural exclusion have different scopes.
+    known_definitions = (
+        CLINICAL_PARAMETER_DEFINITIONS + HEMODYNAMIC_PARAMETER_DEFINITIONS
+    )
     coding_systems = [
         definition.coding_system
-        for definition in CLINICAL_PARAMETER_DEFINITIONS
+        for definition in definitions
     ]
 
     observation_codes = [
         definition.observation_code
-        for definition in CLINICAL_PARAMETER_DEFINITIONS
+        for definition in definitions
     ]
 
     service_identifiers = [
@@ -329,8 +343,8 @@ async def _find_observation_groups(
                             SELECT 1
 
                             FROM unnest(
-                                $7::text[],
-                                $8::text[]
+                                $15::text[],
+                                $16::text[]
                             ) AS clinical_code(
                                 coding_system,
                                 observation_code
@@ -564,6 +578,8 @@ async def _find_observation_groups(
         offset,
         service_identifiers,
         service_coding_systems,
+        [d.coding_system for d in known_definitions],
+        [d.observation_code for d in known_definitions],
     )
 
     if not rows:
@@ -733,6 +749,7 @@ async def find_latest_observation_group(
     visit_number,
     sender_application,
     sender_facility,
+    category="monitor",
 ):
     """
     Return the latest eligible observation group.
@@ -750,6 +767,7 @@ async def find_latest_observation_group(
         limit=1,
         offset=0,
         ascending=False,
+        category=category,
     )
 
     return groups[0] if groups else None
@@ -771,6 +789,7 @@ async def find_historical_observation_groups(
     end_at_exclusive,
     limit=100,
     offset=0,
+    category="monitor",
 ):
     """
     Return eligible historical observation groups
@@ -795,4 +814,5 @@ async def find_historical_observation_groups(
         limit=limit,
         offset=offset,
         ascending=True,
+        category=category,
     )

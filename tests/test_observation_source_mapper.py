@@ -313,7 +313,7 @@ def test_registry_size():
 
     assert len(
         OBSERVATION_SOURCE_REGISTRY
-    ) == 33
+    ) == 46
 
 
 def test_registry_is_immutable():

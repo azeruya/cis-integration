@@ -675,6 +675,24 @@ def aggregate_strict_observation_group(
 # Latest observation retrieval
 # =========================================================
 
+def _category_arguments(category):
+    # Preserve existing basic repository/service call signatures.
+    if category == "monitor":
+        return {}
+    if category == "hemodynamics":
+        return {"category": category}
+    raise ValueError("Unsupported observation category")
+
+
+def _category_aggregator(category):
+    if category == "monitor":
+        return aggregate_strict_observation_group
+    if category == "hemodynamics":
+        from app.services.hemodynamics_service import aggregate_hemodynamic_record
+        return aggregate_hemodynamic_record
+    raise ValueError("Unsupported observation category")
+
+
 async def retrieve_latest_observation(
     connection,
     *,
@@ -683,6 +701,7 @@ async def retrieve_latest_observation(
     visit_number,
     sender_application,
     sender_facility,
+    category="monitor",
 ):
     """
     Retrieve and aggregate the latest observation group
@@ -725,6 +744,7 @@ async def retrieve_latest_observation(
         visit_number=visit_number,
         sender_application=sender_application,
         sender_facility=sender_facility,
+        **_category_arguments(category),
     )
 
     if group is None:
@@ -733,7 +753,7 @@ async def retrieve_latest_observation(
             "No eligible observations found"
         )
 
-    return aggregate_strict_observation_group(
+    return _category_aggregator(category)(
         group,
         as_of=as_of,
     )
@@ -750,6 +770,7 @@ async def get_latest_observation(
     visit_number,
     sender_application,
     sender_facility,
+    category="monitor",
 ):
     """
     Public service operation used by the API layer.
@@ -774,6 +795,7 @@ async def get_latest_observation(
                 visit_number=visit_number,
                 sender_application=sender_application,
                 sender_facility=sender_facility,
+                **_category_arguments(category),
             )
 
 # =========================================================
@@ -793,6 +815,7 @@ async def retrieve_historical_observations(
     timezone_name=DEFAULT_HOSPITAL_TIMEZONE,
     limit=DEFAULT_HISTORY_LIMIT,
     offset=0,
+    category="monitor",
 ):
     """
     Retrieve eligible historical observations
@@ -860,6 +883,7 @@ async def retrieve_historical_observations(
         ),
         limit=limit + 1,
         offset=offset,
+        **_category_arguments(category),
     )
 
     has_more = len(groups) > limit
@@ -867,7 +891,7 @@ async def retrieve_historical_observations(
     page_groups = groups[:limit]
 
     records = [
-        aggregate_strict_observation_group(
+        _category_aggregator(category)(
             group,
             as_of=as_of,
         )
@@ -929,6 +953,7 @@ async def get_historical_observations(
     timezone_name=DEFAULT_HOSPITAL_TIMEZONE,
     limit=DEFAULT_HISTORY_LIMIT,
     offset=0,
+    category="monitor",
 ):
 
     # Validate before acquiring a database connection.
@@ -965,4 +990,5 @@ async def get_historical_observations(
                 timezone_name=timezone_name,
                 limit=limit,
                 offset=offset,
+                **_category_arguments(category),
             )

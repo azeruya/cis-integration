@@ -192,6 +192,69 @@ def build_source_registry():
         "Data Definitions, Invasive BP 1, pp. 210–211",
     )
 
+    # -----------------------------------------------------
+    # Generic invasive blood pressure
+    #
+    # Mindray Manual v35.0, Section 5.1:
+    # Invasive BP 1 and Invasive BP 2.
+    #
+    # Preserve channel-specific measurement sources.
+    # -----------------------------------------------------
+
+    for channel in (1, 2):
+
+        for code in (
+            "150017",
+            "150018",
+            "150019",
+        ):
+
+            register(
+                code,
+                f"1.1.{channel}",
+                f"IBP_CHANNEL_{channel}",
+                "INVASIVE_PRESSURE",
+                "Data Definitions, Invasive BP 1–2",
+            )
+
+    # -----------------------------------------------------
+    # Specifically identified arterial blood pressure
+    # -----------------------------------------------------
+
+    for channel in (1, 2):
+
+        for code in (
+            "150037",
+            "150038",
+            "150039",
+        ):
+
+            register(
+                code,
+                f"1.1.{channel}",
+                f"ART_CHANNEL_{channel}",
+                "ARTERIAL_PRESSURE",
+                "Data Definitions, ART 1–2",
+            )
+
+    # -----------------------------------------------------
+    # End-tidal carbon dioxide
+    #
+    # Patient monitor CO2 channel.
+    # Mindray Manual v35.0, pp. 243–244.
+    #
+    # Ventilator-associated CO2 paths are not
+    # automatically included.
+    # -----------------------------------------------------
+
+    register(
+        "151708",
+        "1.8.1",
+        "CAPNOGRAPHY_ETCO2",
+        "CAPNOGRAPHY",
+        "Data Definitions, CO2, pp. 243–244",
+    )
+
     return MappingProxyType(registry)
 
 

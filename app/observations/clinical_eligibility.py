@@ -321,6 +321,7 @@ def evaluate_clinical_observation(
     admitted_at,
     discharged_at=None,
     as_of,
+    parameter_resolver=None,
 ):
 
     """
@@ -392,16 +393,25 @@ def evaluate_clinical_observation(
             "value_not_decoded"
         )
 
-    mapped = map_clinical_numeric_value(
-        record
-    )
+    if parameter_resolver is None:
+
+        mapped = map_clinical_numeric_value(
+            record
+        )
+
+    else:
+
+        mapped = map_clinical_numeric_value(
+            record,
+            parameter_resolver=parameter_resolver,
+        )
 
     if mapped is None:
 
         return reject(
             "clinical_mapping_failed"
         )
-    
+
     if not is_json_numeric_safe(
         mapped.value
     ):

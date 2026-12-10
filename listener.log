@@ -292,3 +292,56 @@
 2026-12-09 23:27:02,929 INFO app.integration.listener: Sent AA ACK for message FIXTURE-ORU-B330792F3AD8-09
 2026-12-09 23:27:02,930 INFO app.integration.listener: Client ('127.0.0.1', 63716) disconnected
 2026-12-09 23:27:02,930 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 63716)
+2026-12-10 08:50:52,414 INFO root: Database connection pool closed
+2026-12-10 08:55:29,632 INFO root: Database connection pool initialized
+2026-12-10 08:55:29,632 INFO root: Starting CIS application
+2026-12-10 08:55:29,632 INFO app.integration.listener: HL7 listener running on 127.0.0.1:2575
+2026-12-10 08:55:46,612 INFO app.integration.listener: Connected to client: ('127.0.0.1', 51471)
+2026-12-10 08:55:46,673 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id FIXTURE-ORU-37BDB7084FF6-01) for patient FIXTURE-MRN-37BDB7084FF6^^^HOSPITAL01^PI
+2026-12-10 08:55:46,709 INFO app.integration.handlers.oru_handler: Processed ORU message FIXTURE-ORU-37BDB7084FF6-01 for patient FIXTURE-MRN-37BDB7084FF6^^^HOSPITAL01^PI: 1 OBR group(s), 8 observation(s)
+2026-12-10 08:55:46,709 INFO app.integration.listener: Sent AA ACK for message FIXTURE-ORU-37BDB7084FF6-01
+2026-12-10 08:55:46,710 INFO app.integration.listener: Client ('127.0.0.1', 51471) disconnected
+2026-12-10 08:55:46,710 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 51471)
+2026-12-10 08:55:46,725 INFO app.integration.listener: Connected to client: ('127.0.0.1', 51474)
+2026-12-10 08:55:46,768 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id FIXTURE-ORU-37BDB7084FF6-02) for patient FIXTURE-MRN-37BDB7084FF6^^^HOSPITAL01^PI
+2026-12-10 08:55:46,781 INFO app.integration.handlers.oru_handler: Processed ORU message FIXTURE-ORU-37BDB7084FF6-02 for patient FIXTURE-MRN-37BDB7084FF6^^^HOSPITAL01^PI: 1 OBR group(s), 7 observation(s)
+2026-12-10 08:55:46,781 INFO app.integration.listener: Sent AA ACK for message FIXTURE-ORU-37BDB7084FF6-02
+2026-12-10 08:55:46,781 INFO app.integration.listener: Client ('127.0.0.1', 51474) disconnected
+2026-12-10 08:55:46,781 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 51474)
+2026-12-10 08:55:46,798 INFO app.integration.listener: Connected to client: ('127.0.0.1', 51478)
+2026-12-10 08:55:46,825 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id FIXTURE-ORU-37BDB7084FF6-03) for patient FIXTURE-MRN-37BDB7084FF6^^^HOSPITAL01^PI
+2026-12-10 08:55:46,835 INFO app.integration.handlers.oru_handler: Processed ORU message FIXTURE-ORU-37BDB7084FF6-03 for patient FIXTURE-MRN-37BDB7084FF6^^^HOSPITAL01^PI: 1 OBR group(s), 3 observation(s)
+2026-12-10 08:55:46,835 INFO app.integration.listener: Sent AA ACK for message FIXTURE-ORU-37BDB7084FF6-03
+2026-12-10 08:55:46,835 INFO app.integration.listener: Client ('127.0.0.1', 51478) disconnected
+2026-12-10 08:55:46,835 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 51478)
+2026-12-10 08:55:46,844 INFO app.integration.listener: Connected to client: ('127.0.0.1', 51481)
+2026-12-10 08:55:46,866 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id FIXTURE-ORU-37BDB7084FF6-04) for patient FIXTURE-MRN-37BDB7084FF6^^^HOSPITAL01^PI
+2026-12-10 08:55:46,881 INFO app.integration.handlers.oru_handler: Processed ORU message FIXTURE-ORU-37BDB7084FF6-04 for patient FIXTURE-MRN-37BDB7084FF6^^^HOSPITAL01^PI: 1 OBR group(s), 2 observation(s)
+2026-12-10 08:55:46,881 INFO app.integration.listener: Sent AA ACK for message FIXTURE-ORU-37BDB7084FF6-04
+2026-12-10 08:55:46,882 INFO app.integration.listener: Client ('127.0.0.1', 51481) disconnected
+2026-12-10 08:55:46,882 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 51481)
+2026-12-10 08:55:46,888 INFO app.integration.listener: Connected to client: ('127.0.0.1', 51484)
+2026-12-10 08:55:46,914 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id FIXTURE-ORU-37BDB7084FF6-05) for patient FIXTURE-MRN-37BDB7084FF6^^^HOSPITAL01^PI
+2026-12-10 08:55:46,923 INFO app.integration.handlers.oru_handler: Processed ORU message FIXTURE-ORU-37BDB7084FF6-05 for patient FIXTURE-MRN-37BDB7084FF6^^^HOSPITAL01^PI: 1 OBR group(s), 3 observation(s)
+2026-12-10 08:55:46,923 INFO app.integration.listener: Sent AA ACK for message FIXTURE-ORU-37BDB7084FF6-05
+2026-12-10 08:55:46,924 INFO app.integration.listener: Client ('127.0.0.1', 51484) disconnected
+2026-12-10 08:55:46,924 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 51484)
+2026-12-10 08:55:46,933 INFO app.integration.listener: Connected to client: ('127.0.0.1', 51487)
+2026-12-10 08:55:46,965 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id FIXTURE-ORU-37BDB7084FF6-06) for patient FIXTURE-MRN-37BDB7084FF6^^^HOSPITAL01^PI
+2026-12-10 08:55:46,974 INFO app.integration.handlers.oru_handler: Processed ORU message FIXTURE-ORU-37BDB7084FF6-06 for patient FIXTURE-MRN-37BDB7084FF6^^^HOSPITAL01^PI: 1 OBR group(s), 5 observation(s)
+2026-12-10 08:55:46,974 INFO app.integration.listener: Sent AA ACK for message FIXTURE-ORU-37BDB7084FF6-06
+2026-12-10 08:55:46,974 INFO app.integration.listener: Client ('127.0.0.1', 51487) disconnected
+2026-12-10 08:55:46,974 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 51487)
+2026-12-10 08:55:46,983 INFO app.integration.listener: Connected to client: ('127.0.0.1', 51490)
+2026-12-10 08:55:47,003 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id FIXTURE-ORU-37BDB7084FF6-07) for patient FIXTURE-MRN-37BDB7084FF6^^^HOSPITAL01^PI
+2026-12-10 08:55:47,009 INFO app.integration.handlers.oru_handler: Processed ORU message FIXTURE-ORU-37BDB7084FF6-07 for patient FIXTURE-MRN-37BDB7084FF6^^^HOSPITAL01^PI: 1 OBR group(s), 2 observation(s)
+2026-12-10 08:55:47,009 INFO app.integration.listener: Sent AA ACK for message FIXTURE-ORU-37BDB7084FF6-07
+2026-12-10 08:55:47,010 INFO app.integration.listener: Client ('127.0.0.1', 51490) disconnected
+2026-12-10 08:55:47,010 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 51490)
+2026-12-10 08:55:47,018 INFO app.integration.listener: Connected to client: ('127.0.0.1', 51493)
+2026-12-10 08:55:47,051 INFO app.integration.listener: Received ORU^R01^ORU_R01 (control id FIXTURE-ORU-37BDB7084FF6-06) for patient FIXTURE-MRN-37BDB7084FF6^^^HOSPITAL01^PI
+2026-12-10 08:55:47,052 INFO app.integration.handlers.oru_handler: Duplicate ORU message FIXTURE-ORU-37BDB7084FF6-06; skipping persistence
+2026-12-10 08:55:47,053 INFO app.integration.listener: Sent AA ACK for message FIXTURE-ORU-37BDB7084FF6-06
+2026-12-10 08:55:47,053 INFO app.integration.listener: Client ('127.0.0.1', 51493) disconnected
+2026-12-10 08:55:47,053 INFO app.integration.listener: Disconnected from client: ('127.0.0.1', 51493)
+2026-12-10 09:00:27,835 INFO root: Database connection pool closed

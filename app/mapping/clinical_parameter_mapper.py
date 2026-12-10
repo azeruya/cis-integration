@@ -144,6 +144,8 @@ def get_decoded_numeric_value(record):
 
 def map_clinical_numeric_value(
     record,
+    *,
+    parameter_resolver=resolve_clinical_parameter,
 ) -> Optional[MappedClinicalNumericValue]:
 
     """
@@ -161,7 +163,7 @@ def map_clinical_numeric_value(
 
         return None
 
-    definition = resolve_clinical_parameter(
+    definition = parameter_resolver(
         record.get("coding_system"),
         record.get("observation_code"),
         source.source,
