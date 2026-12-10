@@ -1,4 +1,5 @@
 from decimal import Decimal, InvalidOperation
+from app.observations.waveform_decoder import prepare_waveform_observation
 
 from app.integration.timestamp_utils import parse_hl7_timestamp
 from app.observations.value_interpreter import (
@@ -224,7 +225,13 @@ async def save_observation_group_and_results(
                 raw_value,
                 value_type
             )
-            decoded_fields = prepare_decoded_observation(
+            bounded_waveform = (
+                (parsed_data.get("metadata") or {}).get("message_type") == "ORU^R40^ORU_R40"
+                and service_identifier.get("identifier") == "BOUNDED WAVEFORM"
+                and service_identifier.get("coding_system") in (None, "")
+            )
+            decoder = prepare_waveform_observation if bounded_waveform else prepare_decoded_observation
+            decoded_fields = decoder(
                 observation,
                 message_delimiters,
             )

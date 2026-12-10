@@ -475,11 +475,46 @@ def admission_time_conflict(admission_result, observed_at):
 
     return None
 
-def group_time_conflict(admission_result, group_observed_at, observation_rows, *, alarm_block=False):
+def is_untimed_waveform_metadata(row):
+    # In a bounded waveform block timing is supplied by OBR-7/8.
+    # Do not exempt a malformed, nonempty OBX-14.
+    raw = row.get("raw_obx_segment") or ""
+    if not raw.startswith("OBX") or len(raw) < 4 or row.get("observed_at") is not None:
+        return False
+    fields = raw.split(raw[3])
+    if len(fields) > 14 and fields[14]:
+        return False
+    from app.integration.equipment_resolver import parse_containment_path
+    path = parse_containment_path(row.get("sub_id"))
+    if path is None or row.get("coding_system") != "MDC":
+        return False
+    code, kind, ext = row.get("observation_code"), row.get("value_type"), path["extension_id"]
+    if ext is None:
+        return kind == "NA" and code == path["metric_id"]
+    return (code, kind, ext) in {
+        ("0", "NM", "1"), ("68320", "NM", "1"),
+        ("67917", "NM", "2"), ("2381", "NM", "2"),
+        ("68323", "NM", "3"), ("196660", "NM", "3"),
+        ("196660", "NM", "4"), ("262196", "NM", "3"),
+        ("262196", "NM", "4"), ("664069", "NA", "5"),
+    }
+
+
+def group_time_conflict(admission_result, group_observed_at, observation_rows, *, alarm_block=False,
+                        waveform_block=False, group_end_at=None):
     """Validate the OBR and all clinical OBXs against one encounter."""
     conflict = admission_time_conflict(admission_result, group_observed_at)
     if conflict is not None:
         return conflict
+
+    if waveform_block:
+        if group_observed_at is None or group_end_at is None or group_end_at <= group_observed_at:
+            return "invalid_waveform_interval"
+        if admission_result["status"] == "matched":
+            discharge = admission_result["discharged_at"]
+            # OBR-8 is the exclusive end of the last sample interval.
+            if discharge is not None and group_end_at > discharge:
+                return "waveform_interval_after_discharge"
 
     if alarm_block and admission_result["status"] == "matched":
         events = [r for r in observation_rows if r.get("observation_code") == "196616"
@@ -488,6 +523,8 @@ def group_time_conflict(admission_result, group_observed_at, observation_rows, *
             return "missing_or_ambiguous_alarm_event_timestamp"
 
     for row in observation_rows:
+        if waveform_block and is_untimed_waveform_metadata(row):
+            continue
         if alarm_block and is_untimed_alarm_metadata(row):
             continue
         is_structural = (
@@ -538,7 +575,7 @@ async def match_and_update_observation_groups(
     )
 
     group_query = """
-        SELECT og.group_observed_at, og.observation_code, og.coding_system, im.message_type
+        SELECT og.group_observed_at, og.group_observation_end_at, og.observation_code, og.coding_system, im.message_type
         FROM observation_groups og
         JOIN integration_messages im USING (integration_message_id)
         WHERE og.observation_group_id = $1;
@@ -602,9 +639,13 @@ async def match_and_update_observation_groups(
         alarm_block = (group["message_type"] == "ORU^R40^ORU_R40"
                        and group["observation_code"] == "196616"
                        and group["coding_system"] == "MDC")
+        waveform_block = (group["message_type"] == "ORU^R40^ORU_R40"
+                          and group["observation_code"] == "BOUNDED WAVEFORM"
+                          and group["coding_system"] in (None, ""))
         temporal_conflict = group_time_conflict(
             admission_result, group_observed_at, observation_rows,
-            alarm_block=alarm_block,
+            alarm_block=alarm_block, waveform_block=waveform_block,
+            group_end_at=group["group_observation_end_at"],
         )
 
         # First resolve the OBR group using OBR-7.
@@ -650,7 +691,8 @@ async def match_and_update_observation_groups(
                 {"status": "matched", **dict(fallback_admission)},
                 group_observed_at,
                 observation_rows,
-                alarm_block=alarm_block,
+                alarm_block=alarm_block, waveform_block=waveform_block,
+                group_end_at=group["group_observation_end_at"],
             )
             if temporal_conflict is not None:
                 group_location_result = {

@@ -169,6 +169,7 @@ async def _find_observation_groups(
         "ventilator": ventilator_codes,
         "infusions": tuple(sorted(PUMP_CODES)),
         "alarms": (("MDC", "196616"),),
+        "waveforms": (("MDC", "131330"), ("MDC", "150452"), ("MDC", "150032")),
     }.get(category)
     if codes is None:
         raise ValueError("Unsupported observation category")
@@ -208,6 +209,49 @@ async def _find_observation_groups(
                                 (('3','68481'),('4','68482'),('5','68483'),('6','68484'),('7','68485')))
                         )
                     ) IS NOT TRUE
+        """
+    waveform_scope = ""
+    if category == "waveforms":
+        message_types = [ALARM_MESSAGE_TYPE]
+        services = (("BOUNDED WAVEFORM", ""),)
+        known_codes += codes
+        alarm_columns = """left(im.raw_message, 9) AS msh_prefix,
+            (SELECT MIN(sibling.observation_group_id::text)
+             FROM observation_groups sibling
+             WHERE sibling.integration_message_id = og.integration_message_id
+               AND sibling.observation_code = '196616' AND sibling.coding_system = 'MDC'
+             HAVING COUNT(*) = 1 AND bool_and(
+                (sibling.match_status = 'matched' AND sibling.match_method = 'patient_and_encounter'
+                 AND sibling.match_conflict IS NULL AND sibling.resolved_patient_id = og.resolved_patient_id
+                 AND sibling.resolved_admission_id = og.resolved_admission_id) IS TRUE)) AS associated_alarm_group_id,
+            (SELECT CASE WHEN COUNT(*) = 1 THEN bool_and(
+                (facet.result_status IN ('R','F')
+                 AND facet.abnormal_flags ~ '^[HLEAN]~(PH|PM|PL|PN)~(SP|ST|SA)$'
+                 AND facet.observed_at >= a.admitted_at
+                 AND (a.discharged_at IS NULL OR facet.observed_at < a.discharged_at)
+                 AND facet.observed_at >= og.group_observation_end_at) IS TRUE) ELSE FALSE END
+             FROM observation_groups sibling JOIN observations facet
+               ON facet.observation_group_id = sibling.observation_group_id
+             WHERE sibling.integration_message_id = og.integration_message_id
+               AND sibling.observation_code = '196616' AND sibling.coding_system = 'MDC'
+               AND facet.observation_code = '196616' AND facet.coding_system = 'MDC'
+               AND facet.value_type = 'CWE' AND facet.containment_extension_id = '1') AS alarm_context_valid,"""
+        alarm_select = "g.msh_prefix, g.associated_alarm_group_id, g.alarm_context_valid,"
+        waveform_scope = """AND og.group_observation_end_at > og.group_observed_at
+            AND (a.discharged_at IS NULL OR og.group_observation_end_at <= a.discharged_at)"""
+        alarm_temporal_exemption = """
+            AND (temporal_obx.observed_at IS NULL
+                AND left(temporal_obx.raw_obx_segment, 4) = 'OBX|'
+                AND split_part(temporal_obx.raw_obx_segment, '|', 15) = ''
+                AND temporal_obx.coding_system = 'MDC'
+                AND temporal_obx.sub_id ~ '^[1-9][0-9]*[.][0-9]+[.][0-9]+[.][0-9]+([.][1-5])?$'
+                AND ((temporal_obx.value_type = 'NA' AND temporal_obx.containment_extension_id IS NULL
+                      AND temporal_obx.observation_code = temporal_obx.containment_metric_id)
+                     OR (temporal_obx.observation_code, temporal_obx.value_type, temporal_obx.containment_extension_id) IN
+                         (('0','NM','1'),('68320','NM','1'),('67917','NM','2'),('2381','NM','2'),
+                          ('68323','NM','3'),('196660','NM','3'),('196660','NM','4'),
+                          ('262196','NM','3'),('262196','NM','4'),('664069','NA','5')))
+            ) IS NOT TRUE
         """
     coding_systems = [system for system, code in codes]
     observation_codes = [code for system, code in codes]
@@ -302,7 +346,7 @@ async def _find_observation_groups(
                       og.observation_code
 
                   AND allowed_service.coding_system =
-                      og.coding_system
+                      {"COALESCE(og.coding_system, '')" if category == "waveforms" else "og.coding_system"}
               )
 
               AND og.match_status = 'matched'
@@ -335,6 +379,8 @@ async def _find_observation_groups(
                   OR og.group_observed_at <
                      a.discharged_at
               )
+
+              {waveform_scope}
 
               -- Recheck all clinical observation
               -- timestamps against the encounter.
@@ -773,6 +819,10 @@ async def _find_observation_groups(
             groups[group_id].update(message_type=ALARM_MESSAGE_TYPE,
                 obr_filler_order_raw=row["obr_filler_order_raw"],
                 obr_parent_raw=row["obr_parent_raw"], msh_prefix=row["msh_prefix"])
+
+        if category == "waveforms":
+            groups[group_id].update(message_type=ALARM_MESSAGE_TYPE, msh_prefix=row["msh_prefix"],
+                associated_alarm_group_id=row["associated_alarm_group_id"], alarm_context_valid=row["alarm_context_valid"])
 
         observation = {
 

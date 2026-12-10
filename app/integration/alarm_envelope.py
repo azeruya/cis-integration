@@ -23,6 +23,7 @@ def validate_alarm_message(parsed, raw_message):
         if kind not in (ALERT, CONTINUOUS_PARAMETERS, BOUNDED_WAVEFORM) or not group.get("observations"):
             return False
         kinds.append(kind)
-    # One alert first, optional unique observation/waveform blocks in order.
+    # One alert first, optional unique observation/waveform blocks; Section 6.4 reverses their order.
     return kinds in ([ALERT], [ALERT, CONTINUOUS_PARAMETERS],
-                     [ALERT, BOUNDED_WAVEFORM], [ALERT, CONTINUOUS_PARAMETERS, BOUNDED_WAVEFORM])
+                     [ALERT, BOUNDED_WAVEFORM], [ALERT, CONTINUOUS_PARAMETERS, BOUNDED_WAVEFORM],
+                     [ALERT, BOUNDED_WAVEFORM, CONTINUOUS_PARAMETERS])
