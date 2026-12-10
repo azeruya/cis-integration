@@ -101,7 +101,7 @@ def test_registered_parameters(
         ("147842", "NIBP_HEART_RATE"),
         ("150021", "NIBP_AVERAGE_1"),
         ("150022", "NIBP_AVERAGE_6"),
-        ("151562", "VENTILATOR_RESPIRATORY_RATE"),
+        ("151562", "ANESTHESIA_RESPIRATORY_RATE"),
         ("151562", "SPOT_RESPIRATORY_RATE"),
         ("150087", "CVP_PICCO"),
         ("150344", "UNKNOWN"),

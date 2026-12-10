@@ -1,3 +1,4 @@
+from app.api.routes.ventilator import router as ventilator_router
 from app.api.routes.hemodynamics import router as hemodynamics_router
 
 from app.api.routes.observations import (
@@ -58,3 +59,5 @@ app.include_router(
 )
 
 app.include_router(hemodynamics_router, prefix="/api/v1")
+
+app.include_router(ventilator_router, prefix="/api/v1")

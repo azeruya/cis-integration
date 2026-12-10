@@ -1,3 +1,4 @@
+from app.observations.ventilator_aggregation import VENTILATOR_CODES
 from app.mapping.hemodynamic_parameter_registry import HEMODYNAMIC_PARAMETER_DEFINITIONS
 
 from app.mapping.clinical_parameter_registry import (
@@ -154,26 +155,24 @@ async def _find_observation_groups(
         "ASC" if ascending else "DESC"
     )
 
-    definitions = {
-        "monitor": CLINICAL_PARAMETER_DEFINITIONS,
-        "hemodynamics": HEMODYNAMIC_PARAMETER_DEFINITIONS,
+    # Include coded mode as well as numeric ventilator parameters.
+    monitor_codes = tuple((d.coding_system, d.observation_code)
+                          for d in CLINICAL_PARAMETER_DEFINITIONS)
+    hemodynamic_codes = tuple((d.coding_system, d.observation_code)
+                              for d in HEMODYNAMIC_PARAMETER_DEFINITIONS)
+    ventilator_codes = tuple(sorted(VENTILATOR_CODES))
+    codes = {
+        "monitor": monitor_codes,
+        "hemodynamics": hemodynamic_codes,
+        "ventilator": ventilator_codes,
     }.get(category)
-    if definitions is None:
+    if codes is None:
         raise ValueError("Unsupported observation category")
 
-    # Selection and structural exclusion have different scopes.
-    known_definitions = (
-        CLINICAL_PARAMETER_DEFINITIONS + HEMODYNAMIC_PARAMETER_DEFINITIONS
-    )
-    coding_systems = [
-        definition.coding_system
-        for definition in definitions
-    ]
-
-    observation_codes = [
-        definition.observation_code
-        for definition in definitions
-    ]
+    # All known clinical codes must remain subject to timestamp checks.
+    known_codes = monitor_codes + hemodynamic_codes + ventilator_codes
+    coding_systems = [system for system, code in codes]
+    observation_codes = [code for system, code in codes]
 
     service_identifiers = [
         identifier
@@ -578,8 +577,8 @@ async def _find_observation_groups(
         offset,
         service_identifiers,
         service_coding_systems,
-        [d.coding_system for d in known_definitions],
-        [d.observation_code for d in known_definitions],
+        [system for system, code in known_codes],
+        [code for system, code in known_codes],
     )
 
     if not rows:

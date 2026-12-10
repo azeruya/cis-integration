@@ -163,7 +163,7 @@ def build_source_registry():
     register(
         "151562",
         "1.14.1",
-        "VENTILATOR_RESPIRATORY_RATE",
+        "ANESTHESIA_RESPIRATORY_RATE",
         "VENTILATOR",
         "Ventilator message example",
     )
@@ -253,6 +253,61 @@ def build_source_registry():
         "CAPNOGRAPHY_ETCO2",
         "CAPNOGRAPHY",
         "Data Definitions, CO2, pp. 243–244",
+    )
+
+    # -----------------------------------------------------
+    # Ventilator measured parameters
+    #
+    # Mindray Manual v35.0, Section 5.1
+    # Ventilator channel 1: 1.13.1
+    # -----------------------------------------------------
+
+    for code in (
+        "152490",
+        "152196",
+        "151976",
+        "151817",
+    ):
+
+        register(
+            code,
+            "1.13.1",
+            "VENTILATOR_MEASURED",
+            "VENTILATION",
+            "Data Definitions, Ventilator channel 1",
+        )
+
+    # -----------------------------------------------------
+    # Ventilator configured settings
+    # -----------------------------------------------------
+
+    for code in (
+        "16928802",
+        "16930360",
+        "16929192",
+    ):
+
+        register(
+            code,
+            "1.13.1",
+            "VENTILATOR_SETTING",
+            "VENTILATION",
+            "Data Definitions, Ventilator settings",
+        )
+
+    # -----------------------------------------------------
+    # Ventilation operating mode
+    #
+    # Observation identifier: MDC
+    # Coded observation value: 99MNDRY
+    # -----------------------------------------------------
+
+    register(
+        "184352",
+        "1.13.3",
+        "VENTILATOR_MODE",
+        "VENTILATION",
+        "Data Definitions, Ventilator channel 3",
     )
 
     return MappingProxyType(registry)

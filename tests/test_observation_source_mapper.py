@@ -152,7 +152,7 @@ def test_temperature_sources(
         (
             "151562",
             "1.14.1.151562",
-            "VENTILATOR_RESPIRATORY_RATE",
+            "ANESTHESIA_RESPIRATORY_RATE",
         ),
         (
             "151562",
@@ -313,7 +313,7 @@ def test_registry_size():
 
     assert len(
         OBSERVATION_SOURCE_REGISTRY
-    ) == 46
+    ) == 54
 
 
 def test_registry_is_immutable():
