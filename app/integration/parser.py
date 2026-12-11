@@ -8,6 +8,11 @@ from app.integration.equipment_resolver import (
 
 from hl7apy.parser import parse_message
 
+from app.integration.parser_optimization import (
+    configure_parser_optimization,
+)
+
+configure_parser_optimization()
 
 def normalize_hl7_message(raw_message):
     """
@@ -381,7 +386,7 @@ def parse_hl7_message(raw_message):
 
         if segment.name == "OBR":
 
-            
+
             observation_group = {
                 "set_id": get_field(segment, "obr_1"),
                 "placer_order_number": get_field(segment, "obr_2"),
@@ -436,7 +441,7 @@ def parse_hl7_message(raw_message):
 
         elif segment.name == "OBX":
 
-            
+
             observation_id = get_field(segment, "obx_3")
             units = get_field(segment, "obx_6")
 

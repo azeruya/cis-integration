@@ -17,3 +17,8 @@ htmlcov/
 
 # macOS
 .DS_Store
+
+# Runtime logs
+*.log
+# Local benchmark artifacts
+/benchmarks/
