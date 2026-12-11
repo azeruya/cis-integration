@@ -3,6 +3,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+import json
 
 from app.api.schemas.adt import AdmissionEvent
 
@@ -25,6 +26,11 @@ from tests.test_adt_service import (
     process_event,
 )
 
+from app.repositories.observation_repository import (
+    find_retrieval_admission,
+    find_latest_observation_group,
+    find_historical_observation_groups,
+)
 
 SENDER_APPLICATION = "Mindray"
 SENDER_FACILITY = "SYNTHETIC-GATEWAY"
@@ -72,6 +78,232 @@ async def retrieve_latest(
         **arguments,
     )
 
+# =========================================================
+# Strict clinical observation fixture metadata
+# =========================================================
+
+SYNTHETIC_CLINICAL_PARAMETERS = {
+
+    "147842": (
+        "MDC_ECG_HEART_RATE",
+        "1.7.4",
+        "264864",
+        "MDC_DIM_BEAT_PER_MIN",
+    ),
+
+    "150456": (
+        "MDC_PULS_OXIM_SAT_O2",
+        "1.3.1",
+        "262688",
+        "MDC_DIM_PERCENT",
+    ),
+
+    "151578": (
+        "MDC_TTHOR_RESP_RATE",
+        "1.7.1",
+        "264928",
+        "MDC_DIM_RESP_PER_MIN",
+    ),
+
+    "150021": (
+        "MDC_PRESS_BLD_NONINV_SYS",
+        "1.1.9",
+        "266016",
+        "MDC_DIM_MMHG",
+    ),
+
+    "150022": (
+        "MDC_PRESS_BLD_NONINV_DIA",
+        "1.1.9",
+        "266016",
+        "MDC_DIM_MMHG",
+    ),
+
+    "150023": (
+        "MDC_PRESS_BLD_NONINV_MEAN",
+        "1.1.9",
+        "266016",
+        "MDC_DIM_MMHG",
+    ),
+
+    "150344": (
+        "MDC_TEMP",
+        "1.2.1",
+        "268192",
+        "MDC_DIM_DEGC",
+    ),
+
+    "150087": (
+        "MDC_PRESS_BLD_VEN_CENT_MEAN",
+        "1.1.1",
+        "266016",
+        "MDC_DIM_MMHG",
+    ),
+}
+
+
+async def apply_strict_observation_metadata(
+    connection,
+    observation_id,
+    *,
+    observation_code,
+    value,
+    result_status="F",
+):
+
+    definition = (
+        SYNTHETIC_CLINICAL_PARAMETERS.get(
+            observation_code
+        )
+    )
+
+    # Unsupported codes remain unchanged.
+    # Some repository tests deliberately use them.
+
+    if definition is None:
+
+        return
+
+    (
+        observation_text,
+        channel_path,
+        unit_code,
+        unit_text,
+    ) = definition
+
+    system_id, virtual_device_id, channel_id = (
+        channel_path.split(".")
+    )
+
+    sub_id = (
+        f"{channel_path}.{observation_code}"
+    )
+
+    if result_status == "X":
+
+        decode_status = "invalid"
+
+        decode_reason = (
+            "invalid_result_status"
+        )
+
+        decoded_value = None
+
+    else:
+
+        decode_status = "decoded"
+
+        decode_reason = None
+
+        decoded_value = json.dumps({
+
+            "number": str(value),
+
+        })
+
+    # NIBP measurements are aperiodic.
+
+    method_text = (
+
+        "APERIODIC"
+
+        if observation_code in (
+            "150021",
+            "150022",
+            "150023",
+        )
+
+        else None
+    )
+
+    method_raw = (
+
+        "^APERIODIC"
+
+        if method_text is not None
+
+        else None
+    )
+
+    await connection.execute(
+        """
+        UPDATE observations
+
+        SET
+            observation_text = $2,
+
+            sub_id = $3,
+
+            units_code = $4,
+
+            units_text = $5,
+
+            units_coding_system = 'MDC',
+
+            equipment_instance_id =
+                '661000049B000205',
+
+            equipment_resolution_status =
+                'inherited',
+
+            equipment_identifier_type =
+                'EUI-64',
+
+            equipment_namespace = NULL,
+
+            equipment_device_type_hint = NULL,
+
+            containment_system_id = $6,
+
+            containment_virtual_device_id = $7,
+
+            containment_channel_id = $8,
+
+            containment_metric_id = $9,
+
+            containment_extension_id = NULL,
+
+            value_decode_status = $10,
+
+            value_decode_reason = $11,
+
+            value_decoded = $12::jsonb,
+
+            observation_method_text = $13,
+
+            observation_method_raw = $14
+
+        WHERE observation_id = $1
+        """,
+
+        observation_id,
+
+        observation_text,
+
+        sub_id,
+
+        unit_code,
+
+        unit_text,
+
+        system_id,
+
+        virtual_device_id,
+
+        channel_id,
+
+        observation_code,
+
+        decode_status,
+
+        decode_reason,
+
+        decoded_value,
+
+        method_text,
+
+        method_raw,
+    )
 
 async def seed_observation_group(
     connection,
@@ -95,6 +327,10 @@ async def seed_observation_group(
     result_status="F",
     value=Decimal("80"),
     observation_time_override=None,
+    service_identifier="182777000",
+    service_text="monitoring of patient",
+    service_coding_system="SCT",
+    strict_metadata=True,
 ):
 
     if observed_at is None:
@@ -178,12 +414,16 @@ async def seed_observation_group(
             resolved_admission_location_id,
             match_status,
             match_method,
-            match_conflict
+            match_conflict,
+            observation_code,
+            observation_text,
+            coding_system
         )
 
         VALUES (
             $1, 1, $2, $3, $4,
-            $5, $6, $7, $8
+            $5, $6, $7, $8,
+            $9, $10, $11
         )
 
         RETURNING observation_group_id;
@@ -196,7 +436,11 @@ async def seed_observation_group(
         match_status,
         match_method,
         match_conflict,
+        service_identifier,
+        service_text,
+        service_coding_system,
     )
+
 
     measurement_time = (
         observation_time_override
@@ -242,6 +486,16 @@ async def seed_observation_group(
         measurement_time,
         location_id,
     )
+
+    if strict_metadata:
+
+        await apply_strict_observation_metadata(
+            connection,
+            observation_id,
+            observation_code=observation_code,
+            value=value,
+            result_status=result_status,
+        )
 
     return {
         "group_id": group_id,
@@ -820,5 +1074,304 @@ def test_discharge_boundary_rechecked(
         assert (
             retrieved is not None
         ) == expected_eligible
+
+    db_test(scenario)
+
+
+# =========================================================
+# OBR block classification and retrieval eligibility
+# =========================================================
+
+@pytest.mark.parametrize(
+    "identifier,coding_system",
+    [
+        ("100001", "99MNDRY"),
+        ("BOUNDED WAVEFORM", None),
+        ("196616", "MDC"),
+        ("100000", "99MNDRY"),
+        ("UNKNOWN", "MDC"),
+        ("182777000", "MDC"),
+        ("182777000", None),
+        (None, None),
+    ],
+)
+def test_non_parameter_blocks_are_excluded(
+    event_payload,
+    identifier,
+    coding_system,
+):
+
+    async def scenario(connection):
+
+        event, result = (
+            await create_test_admission(
+                connection,
+                event_payload,
+            )
+        )
+
+        start = event.data.admission.admitted_at
+
+        eligible = await seed_observation_group(
+            connection,
+            event,
+            result,
+            observed_at=start + timedelta(hours=1),
+            value=Decimal("80"),
+        )
+
+        await seed_observation_group(
+            connection,
+            event,
+            result,
+            observed_at=start + timedelta(hours=2),
+            service_identifier=identifier,
+            service_text=None,
+            service_coding_system=coding_system,
+            value=Decimal("150"),
+        )
+
+        retrieved = await retrieve_latest(
+            connection,
+            event,
+        )
+
+        assert retrieved is not None
+
+        assert retrieved["observation_group_id"] == (
+            eligible["group_id"]
+        )
+
+        assert retrieved["observations"][0][
+            "value_numeric"
+        ] == Decimal("80")
+
+    db_test(scenario)
+
+
+def test_spot_parameter_block_is_eligible(
+    event_payload,
+):
+
+    async def scenario(connection):
+
+        event, result = (
+            await create_test_admission(
+                connection,
+                event_payload,
+            )
+        )
+
+        seeded = await seed_observation_group(
+            connection,
+            event,
+            result,
+            service_identifier="463890002",
+            service_text=(
+                "multiple physiological parameter "
+                "spot-check analysis system"
+            ),
+            service_coding_system="SCT",
+            value=Decimal("85"),
+        )
+
+        retrieved = await retrieve_latest(
+            connection,
+            event,
+        )
+
+        assert retrieved is not None
+
+        assert retrieved["observation_group_id"] == (
+            seeded["group_id"]
+        )
+
+    db_test(scenario)
+
+
+def test_only_unknown_blocks_returns_none(
+    event_payload,
+):
+
+    async def scenario(connection):
+
+        event, result = (
+            await create_test_admission(
+                connection,
+                event_payload,
+            )
+        )
+
+        await seed_observation_group(
+            connection,
+            event,
+            result,
+            service_identifier=None,
+            service_text=None,
+            service_coding_system=None,
+        )
+
+        retrieved = await retrieve_latest(
+            connection,
+            event,
+        )
+
+        assert retrieved is None
+
+    db_test(scenario)
+
+
+def test_historical_retrieval_excludes_non_parameter_blocks(
+    event_payload,
+):
+
+    async def scenario(connection):
+
+        event, result = await create_test_admission(
+            connection,
+            event_payload,
+        )
+
+        start = event.data.admission.admitted_at
+
+        # 1. Valid continuous parameter block
+        continuous = await seed_observation_group(
+            connection,
+            event,
+            result,
+            observed_at=start + timedelta(hours=1),
+            value=Decimal("80"),
+        )
+
+        # 2. Non-parameter blocks containing a known HR code
+        excluded_services = [
+            ("100001", "99MNDRY"),
+            ("BOUNDED WAVEFORM", None),
+            ("196616", "MDC"),
+            ("100000", "99MNDRY"),
+            ("UNKNOWN", "MDC"),
+            ("182777000", "MDC"),
+            (None, None),
+        ]
+
+        for index, (
+            identifier,
+            coding_system,
+        ) in enumerate(excluded_services):
+
+            await seed_observation_group(
+                connection,
+                event,
+                result,
+                observed_at=(
+                    start
+                    + timedelta(
+                        hours=2,
+                        minutes=index,
+                    )
+                ),
+                service_identifier=identifier,
+                service_text=None,
+                service_coding_system=coding_system,
+                value=Decimal("150"),
+            )
+
+        # 3. Valid spot parameter block
+        spot = await seed_observation_group(
+            connection,
+            event,
+            result,
+            observed_at=start + timedelta(hours=3),
+            service_identifier="463890002",
+            service_text=(
+                "multiple physiological parameter "
+                "spot-check analysis system"
+            ),
+            service_coding_system="SCT",
+            value=Decimal("85"),
+        )
+
+        # 4. Retrieve historical observations
+        arguments = {
+            "source_system": event.source_system,
+            "facility_code": event.facility_code,
+            "visit_number": (
+                event.data.admission.visit_number
+            ),
+            "sender_application": SENDER_APPLICATION,
+            "sender_facility": SENDER_FACILITY,
+            "start_at": start,
+            "end_at_exclusive": (
+                start + timedelta(hours=4)
+            ),
+        }
+
+        groups = await find_historical_observation_groups(
+            connection,
+            **arguments,
+            limit=100,
+            offset=0,
+        )
+
+        # Only continuous and spot parameter blocks
+        # should be returned.
+
+        assert len(groups) == 2
+
+        assert [
+            group["observation_group_id"]
+            for group in groups
+        ] == [
+            continuous["group_id"],
+            spot["group_id"],
+        ]
+
+        assert [
+            group["observations"][0]["value_numeric"]
+            for group in groups
+        ] == [
+            Decimal("80"),
+            Decimal("85"),
+        ]
+
+        # 5. Verify filtering occurs before pagination
+        first_page = (
+            await find_historical_observation_groups(
+                connection,
+                **arguments,
+                limit=1,
+                offset=0,
+            )
+        )
+
+        second_page = (
+            await find_historical_observation_groups(
+                connection,
+                **arguments,
+                limit=1,
+                offset=1,
+            )
+        )
+
+        third_page = (
+            await find_historical_observation_groups(
+                connection,
+                **arguments,
+                limit=1,
+                offset=2,
+            )
+        )
+
+        assert len(first_page) == 1
+        assert len(second_page) == 1
+        assert third_page == []
+
+        assert first_page[0]["observation_group_id"] == (
+            continuous["group_id"]
+        )
+
+        assert second_page[0]["observation_group_id"] == (
+            spot["group_id"]
+        )
 
     db_test(scenario)

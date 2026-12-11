@@ -1,6 +1,18 @@
+from app.integration.obr_classifier import (
+    classify_obr_block,
+)
+
+from app.integration.equipment_resolver import (
+    resolve_equipment_identifiers,
+)
 
 from hl7apy.parser import parse_message
 
+from app.integration.parser_optimization import (
+    configure_parser_optimization,
+)
+
+configure_parser_optimization()
 
 def normalize_hl7_message(raw_message):
     """
@@ -356,6 +368,15 @@ def parse_hl7_message(raw_message):
     unassociated_observations = []
 
     current_group = None
+    is_alert = metadata["message_type"] == "ORU^R40^ORU_R40"
+    # For R40 preserve the entire field, including repetitions, exactly
+    # as transmitted. HL7apy's field accessor can select one repetition.
+    raw_obrs = iter(line for line in normalized_message.split("\r") if line.startswith("OBR" + delimiters["field"]))
+    raw_obxs = iter(line for line in normalized_message.split("\r") if line.startswith("OBX" + delimiters["field"]))
+
+    def raw_field(line, index):
+        fields = line.split(delimiters["field"])
+        return fields[index] if index < len(fields) else ""
 
     for segment in message.children:
 
@@ -365,13 +386,22 @@ def parse_hl7_message(raw_message):
 
         if segment.name == "OBR":
 
+
             observation_group = {
                 "set_id": get_field(segment, "obr_1"),
                 "placer_order_number": get_field(segment, "obr_2"),
                 "filler_order_number": get_field(segment, "obr_3"),
+                "parent_order_number": get_field(segment, "obr_29"),
                 "universal_service_identifier": get_field(segment, "obr_4"),
                 "observation_datetime": get_field(segment, "obr_7"),
+                "observation_end_datetime": get_field(segment, "obr_8"),
             }
+
+
+            if is_alert:
+                raw_obr = next(raw_obrs, "")
+                observation_group["filler_order_number"] = raw_field(raw_obr, 3)
+                observation_group["parent_order_number"] = raw_field(raw_obr, 29)
 
             observation_group["universal_service_identifier_components"] = (
                 parse_composite(
@@ -388,6 +418,15 @@ def parse_hl7_message(raw_message):
                 )
             )
 
+            service_identifier = observation_group[
+                "universal_service_identifier_components"
+            ]
+
+            observation_group["block_type"] = classify_obr_block(
+                service_identifier.get("identifier"),
+                service_identifier.get("coding_system"),
+            )
+
             current_group = {
                 "group_index": len(observation_groups) + 1,
                 "observation_group": observation_group,
@@ -402,9 +441,27 @@ def parse_hl7_message(raw_message):
 
         elif segment.name == "OBX":
 
+
             observation_id = get_field(segment, "obx_3")
             units = get_field(segment, "obx_6")
+
+            observation_method = get_field(segment, "obx_17")
+
             equipment_identifier = get_field(segment, "obx_18")
+
+            observation_method_components = parse_composite(
+                observation_method,
+                [
+                    "identifier",
+                    "text",
+                    "coding_system",
+                    "alternate_identifier",
+                    "alternate_text",
+                    "alternate_coding_system",
+                ],
+                delimiters,
+            )
+
 
             equipment_identifier_components = parse_composite(
                 equipment_identifier,
@@ -456,12 +513,23 @@ def parse_hl7_message(raw_message):
                 "abnormal_flag": get_field(segment, "obx_8"),
                 "status": get_field(segment, "obx_11"),
                 "timestamp": get_field(segment, "obx_14"),
+                "observation_method": observation_method,
+                "observation_method_components": (
+                    observation_method_components
+                ),
                 "equipment_identifier": equipment_identifier,
                 "equipment_identifier_components": (
                     equipment_identifier_components
                 ),
                 "raw_segment": segment.to_er7(),
             }
+
+            if is_alert:
+                raw_obx = next(raw_obxs, "")
+                observation["value"] = raw_field(raw_obx, 5)
+                observation["abnormal_flag"] = raw_field(raw_obx, 8)
+                observation["timestamp"] = raw_field(raw_obx, 14)
+                observation["raw_segment"] = raw_obx
 
             if current_group is not None:
                 current_group["observations"].append(observation)
@@ -508,41 +576,3 @@ def parse_hl7_message(raw_message):
         "observation_group": first_observation_group,
         "observations": first_observations,
     }
-
-def resolve_equipment_identifiers(observations):
-    current_equipment_id = None
-
-    for observation in observations:
-        components = observation.get(
-            "equipment_identifier_components"
-        ) or {}
-
-        identifier_type = components.get("identifier_type")
-
-        # A new equipment identifier was explicitly supplied.
-        if identifier_type:
-            if identifier_type == "EUI-64":
-                current_equipment_id = (
-                    components.get("identifier_value")
-                    or components.get("identifier")
-                )
-
-            elif identifier_type == "DNS":
-                current_equipment_id = (
-                    components.get("identifier")
-                    or components.get("identifier_value")
-                )
-
-            else:
-                # Preserve an unfamiliar identifier type
-                # rather than discarding its identifier.
-                current_equipment_id = (
-                    components.get("identifier_value")
-                    or components.get("identifier")
-                )
-
-        observation["resolved_equipment_instance_id"] = (
-            current_equipment_id
-        )
-
-    return observations

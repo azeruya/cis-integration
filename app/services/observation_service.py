@@ -1,3 +1,17 @@
+from datetime import datetime, timezone
+
+from app.observations.clinical_aggregation import (
+    aggregate_clinical_group,
+)
+
+from app.mapping.clinical_parameter_registry import (
+    CLINICAL_PARAMETER_DEFINITIONS,
+)
+
+from app.mapping.unit_mapper import (
+    UNIT_REGISTRY,
+)
+
 from app.repositories.observation_repository import (
     find_historical_observation_groups,
 )
@@ -147,6 +161,124 @@ def build_measurement_metadata(
         ),
     }
 
+
+# =========================================================
+# Strict clinical measurement metadata
+# =========================================================
+
+def build_strict_measurement_metadata(
+    definition,
+    measurement,
+):
+
+    unit = UNIT_REGISTRY[
+        definition.target_unit
+    ]
+
+    selected = measurement.selected
+
+    # If the field has multiple permitted sources,
+    # do not claim that a particular source was used
+    # unless a measurement was actually selected.
+
+    default_source = (
+
+        definition.accepted_sources[0]
+
+        if len(definition.accepted_sources) == 1
+
+        else "UNRESOLVED"
+    )
+
+    metadata = {
+
+        "status": measurement.status,
+
+        "unit": unit.display_unit,
+
+        "measurement_source": default_source,
+
+        "observation_code": (
+            definition.observation_code
+        ),
+
+        "coding_system": (
+            definition.coding_system
+        ),
+
+        "candidate_count": (
+            measurement.candidate_count
+        ),
+
+        "observation_id": None,
+
+        "observed_at": None,
+
+        "equipment_instance_id": None,
+
+        "sub_id": None,
+
+        "resolved_admission_location_id": None,
+
+        "abnormal_flags": None,
+
+        "result_status": None,
+
+        "confirmed_by_user": None,
+    }
+
+    if selected is None:
+
+        return metadata
+
+    record = selected.record
+
+    eligibility = selected.eligibility
+
+    mapped = eligibility.mapped
+
+    metadata.update({
+
+        "measurement_source": (
+            mapped.measurement_source
+        ),
+
+        "observation_id": (
+            record["observation_id"]
+        ),
+
+        "observed_at": (
+            record["observed_at"]
+        ),
+
+        "equipment_instance_id": (
+            mapped.equipment_instance_id
+        ),
+
+        "sub_id": mapped.sub_id,
+
+        "resolved_admission_location_id": (
+            serialize_identifier(
+                record.get(
+                    "resolved_admission_location_id"
+                )
+            )
+        ),
+
+        "abnormal_flags": (
+            record.get("abnormal_flags")
+        ),
+
+        "result_status": (
+            record["result_status"]
+        ),
+
+        "confirmed_by_user": (
+            eligibility.confirmed_by_user
+        ),
+    })
+
+    return metadata
 
 # =========================================================
 # Aggregate one observation group
@@ -372,8 +504,206 @@ def aggregate_observation_group(group):
 
 
 # =========================================================
+# Strict clinical observation aggregation adapter
+# =========================================================
+
+def aggregate_strict_observation_group(
+    group,
+    *,
+    as_of=None,
+):
+    """
+    Convert source-aware clinical aggregation into
+    the existing SIMRS observation response contract.
+
+    The repository must already have validated
+    patient, encounter and message association.
+
+    No measurements are combined across OBR groups.
+    """
+
+    if as_of is None:
+
+        as_of = datetime.now(timezone.utc)
+
+    # -----------------------------------------------------
+    # 1. Apply strict clinical aggregation
+    # -----------------------------------------------------
+
+    aggregated = aggregate_clinical_group(
+
+        group["observations"],
+
+        service_identifier=(
+            group["service_identifier"]
+        ),
+
+        service_coding_system=(
+            group["service_coding_system"]
+        ),
+
+        admitted_at=group["admitted_at"],
+
+        discharged_at=group["discharged_at"],
+
+        as_of=as_of,
+    )
+
+    # -----------------------------------------------------
+    # 2. Construct API-compatible measurement metadata
+    # -----------------------------------------------------
+
+    units = {}
+
+    measurements = {}
+
+    for definition in (
+        CLINICAL_PARAMETER_DEFINITIONS
+    ):
+
+        field = definition.field_name
+
+        measurement = aggregated[
+            "measurements"
+        ][field]
+
+        unit = UNIT_REGISTRY[
+            definition.target_unit
+        ]
+
+        units[field] = unit.display_unit
+
+        measurements[field] = (
+            build_strict_measurement_metadata(
+                definition,
+                measurement,
+            )
+        )
+
+    # -----------------------------------------------------
+    # 3. Convert internal summary keys
+    # -----------------------------------------------------
+
+    internal_summary = aggregated["summary"]
+
+    summary = {
+
+        "supported_parameters": (
+            internal_summary[
+                "supported_parameters"
+            ]
+        ),
+
+        "available": (
+            internal_summary[
+                "available_parameters"
+            ]
+        ),
+
+        "missing": (
+            internal_summary[
+                "missing_parameters"
+            ]
+        ),
+
+        "invalid": (
+            internal_summary[
+                "invalid_parameters"
+            ]
+        ),
+
+        "ambiguous": (
+            internal_summary[
+                "ambiguous_parameters"
+            ]
+        ),
+    }
+
+    # -----------------------------------------------------
+    # 4. Preserve existing API response structure
+    # -----------------------------------------------------
+
+    return {
+
+        "observation_group_id": (
+            serialize_identifier(
+                group["observation_group_id"]
+            )
+        ),
+
+        "visit_number": (
+            group["visit_number"]
+        ),
+
+        "observed_at": (
+            group["group_observed_at"]
+        ),
+
+        "received_at": (
+            group["message_received_at"]
+        ),
+
+        "record_status": (
+            aggregated["record_status"]
+        ),
+
+        "location": serialize_location(
+            group["location"]
+        ),
+
+        "location_status": (
+
+            "resolved"
+
+            if group["location"] is not None
+
+            else "unresolved"
+        ),
+
+        "vital_signs": (
+            aggregated["vital_signs"]
+        ),
+
+        "units": units,
+
+        "measurements": measurements,
+
+        "summary": summary,
+    }
+
+# =========================================================
 # Latest observation retrieval
 # =========================================================
+
+def _category_arguments(category):
+    # Preserve existing basic repository/service call signatures.
+    if category == "monitor":
+        return {}
+    if category in ("hemodynamics", "ventilator", "infusions", "alarms", "waveforms"):
+        return {"category": category}
+    raise ValueError("Unsupported observation category")
+
+
+def _category_aggregator(category):
+    if category == "monitor":
+        return aggregate_strict_observation_group
+    if category == "hemodynamics":
+        from app.services.hemodynamics_service import aggregate_hemodynamic_record
+        return aggregate_hemodynamic_record
+    if category == "ventilator":
+        from app.services.ventilator_service import aggregate_ventilator_record
+        return aggregate_ventilator_record
+    if category == "infusions":
+        from app.services.infusion_service import aggregate_infusion_record
+        return aggregate_infusion_record
+    if category == "alarms":
+        from app.services.alarm_service import aggregate_alarm_record
+        return aggregate_alarm_record
+    if category == "waveforms":
+        from app.services.waveform_service import aggregate_waveform_record
+        return aggregate_waveform_record
+    raise ValueError("Unsupported observation category")
+
 
 async def retrieve_latest_observation(
     connection,
@@ -383,6 +713,7 @@ async def retrieve_latest_observation(
     visit_number,
     sender_application,
     sender_facility,
+    category="monitor",
 ):
     """
     Retrieve and aggregate the latest observation group
@@ -396,6 +727,8 @@ async def retrieve_latest_observation(
         raise RuntimeError(
             "Observation retrieval requires a transaction"
         )
+
+    as_of = datetime.now(timezone.utc)
 
     admission = await find_retrieval_admission(
         connection,
@@ -423,6 +756,7 @@ async def retrieve_latest_observation(
         visit_number=visit_number,
         sender_application=sender_application,
         sender_facility=sender_facility,
+        **_category_arguments(category),
     )
 
     if group is None:
@@ -431,8 +765,9 @@ async def retrieve_latest_observation(
             "No eligible observations found"
         )
 
-    return aggregate_observation_group(
-        group
+    return _category_aggregator(category)(
+        group,
+        as_of=as_of,
     )
 
 
@@ -447,6 +782,7 @@ async def get_latest_observation(
     visit_number,
     sender_application,
     sender_facility,
+    category="monitor",
 ):
     """
     Public service operation used by the API layer.
@@ -471,8 +807,9 @@ async def get_latest_observation(
                 visit_number=visit_number,
                 sender_application=sender_application,
                 sender_facility=sender_facility,
+                **_category_arguments(category),
             )
-        
+
 # =========================================================
 # Historical observation retrieval
 # =========================================================
@@ -490,6 +827,7 @@ async def retrieve_historical_observations(
     timezone_name=DEFAULT_HOSPITAL_TIMEZONE,
     limit=DEFAULT_HISTORY_LIMIT,
     offset=0,
+    category="monitor",
 ):
     """
     Retrieve eligible historical observations
@@ -506,6 +844,8 @@ async def retrieve_historical_observations(
         raise RuntimeError(
             "Observation retrieval requires a transaction"
         )
+
+    as_of = datetime.now(timezone.utc)
 
     date_range = build_observation_date_range(
         start_date,
@@ -555,6 +895,7 @@ async def retrieve_historical_observations(
         ),
         limit=limit + 1,
         offset=offset,
+        **_category_arguments(category),
     )
 
     has_more = len(groups) > limit
@@ -562,9 +903,10 @@ async def retrieve_historical_observations(
     page_groups = groups[:limit]
 
     records = [
-
-        aggregate_observation_group(group)
-
+        _category_aggregator(category)(
+            group,
+            as_of=as_of,
+        )
         for group in page_groups
     ]
 
@@ -623,6 +965,7 @@ async def get_historical_observations(
     timezone_name=DEFAULT_HOSPITAL_TIMEZONE,
     limit=DEFAULT_HISTORY_LIMIT,
     offset=0,
+    category="monitor",
 ):
 
     # Validate before acquiring a database connection.
@@ -659,4 +1002,5 @@ async def get_historical_observations(
                 timezone_name=timezone_name,
                 limit=limit,
                 offset=offset,
+                **_category_arguments(category),
             )

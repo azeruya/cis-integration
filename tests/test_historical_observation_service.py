@@ -25,6 +25,10 @@ from tests.test_observation_retrieval_repository import (
     SENDER_FACILITY,
 )
 
+from tests.test_observation_retrieval_repository import (
+    apply_strict_observation_metadata,
+)
+
 
 # =========================================================
 # Helpers
@@ -756,7 +760,7 @@ def test_pagination_never_splits_observation_group(
             count=2,
         )
 
-        await connection.execute(
+        observation_id = await connection.fetchval(
             """
             INSERT INTO observations (
                 observation_group_id,
@@ -783,10 +787,20 @@ def test_pagination_never_splits_observation_group(
                 'MDC_DIM_PERCENT',
                 'R',
                 $2
-            );
+            )
+
+            RETURNING observation_id;
             """,
             seeded[0]["group_id"],
             seeded[0]["observed_at"],
+        )
+
+        await apply_strict_observation_metadata(
+            connection,
+            observation_id,
+            observation_code="150456",
+            value=Decimal("98"),
+            result_status="R",
         )
 
         result = await retrieve_history(
