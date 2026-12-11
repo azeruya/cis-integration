@@ -22,3 +22,6 @@ htmlcov/
 *.log
 # Local benchmark artifacts
 /benchmarks/
+
+# Dedicated UAT environment
+/.env.uat
