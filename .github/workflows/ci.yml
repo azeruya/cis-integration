@@ -1,0 +1,87 @@
+name: CIS Continuous Integration
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Application tests and Docker integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build Docker image
+        run: docker build -t cis-integration:dev .
+
+      - name: Run automated application tests
+        run: |
+          docker run --rm --network none \
+            -e CIS_RUN_DB_TESTS=0 \
+            -e DB_HOST=127.0.0.1 \
+            -e DB_NAME=cis_ci_unused \
+            --mount "type=bind,source=$PWD/tests,target=/app/tests,readonly" \
+            --mount "type=bind,source=$PWD/scripts,target=/app/scripts,readonly" \
+            --mount "type=bind,source=$PWD/sample_messages,target=/app/sample_messages,readonly" \
+            cis-integration:dev \
+            python -m pytest tests/ -q
+
+      - name: Generate temporary CI configuration
+        run: |
+          umask 077
+          {
+            printf 'CIS_DOCKER_DB_PASSWORD=%s\n' "$(openssl rand -hex 24)"
+            printf 'CIS_DOCKER_SIMRS_API_KEY=%s\n' "$(openssl rand -hex 24)"
+          } > .env.docker
+
+      - name: Start containerized CIS
+        run: |
+          docker compose --env-file .env.docker \
+            up -d --wait --no-build
+
+      - name: Verify API readiness
+        run: |
+          curl --fail --retry 10 --retry-connrefused \
+            --retry-delay 2 \
+            http://127.0.0.1:18000/api/v1/health/ready
+
+      - name: Verify HL7 ingestion
+        run: python3 scripts/docker_smoke_test.py
+
+      - name: Verify database persistence
+        run: |
+          result=$(docker compose --env-file .env.docker \
+            exec -T db psql -U cis_docker -d cis_db_docker \
+            -At -c "
+              SELECT
+                (SELECT COUNT(*) FROM integration_messages),
+                (SELECT COUNT(*) FROM observation_groups),
+                (SELECT COUNT(*) FROM observations);
+            ")
+
+          echo "Database message/group/observation counts: $result"
+
+          test "$result" = "1|1|1"
+
+      - name: Show service logs on failure
+        if: failure()
+        run: |
+          if [ -f .env.docker ]; then
+            docker compose --env-file .env.docker logs
+          fi
+
+      - name: Clean up containers and volumes
+        if: always()
+        run: |
+          if [ -f .env.docker ]; then
+            docker compose --env-file .env.docker down -v
+          fi
