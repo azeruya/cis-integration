@@ -5,7 +5,8 @@ __pycache__/
 
 # Environment variables and secrets
 .env
-.env.*
+.env.uat
+.env.docker
 
 # Testing
 .pytest_cache/

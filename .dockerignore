@@ -1,0 +1,15 @@
+# Exclude everything by default
+**
+
+# Allow only files required to build the application
+!requirements.txt
+!app/
+!app/**
+
+# Exclude unwanted files inside the application directory
+**/__pycache__/
+**/*.pyc
+**/.env
+**/.env.*
+**/*.log
+**/.DS_Store
